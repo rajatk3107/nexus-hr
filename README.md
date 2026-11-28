@@ -86,12 +86,20 @@ npm run test:e2e     # Playwright E2E tests
 
 ### Vercel Deployment
 1. Import the repository on [vercel.com](https://vercel.com)
-2. Set environment variables:
+2. Set environment variables in Vercel Project Settings:
    - `MONGODB_URI` — your Atlas connection string
    - `JWT_ACCESS_SECRET` — `openssl rand -base64 48`
    - `JWT_REFRESH_SECRET` — `openssl rand -base64 48`
    - `NEXT_PUBLIC_APP_URL` — your Vercel domain (e.g., `https://nexushr.vercel.app`)
 3. Deploy — all API routes use `runtime = 'nodejs'` for MongoDB/crypto compatibility
+
+### Auto-Deployment on Push to `master` (GitHub Actions)
+A workflow is configured in `.github/workflows/deploy-vercel.yml` that runs `lint`, `tsc --noEmit`, and `npm run test` before building and deploying to Vercel production on every push to `master`.
+
+Add these 3 secrets under **GitHub Repository → Settings → Secrets and variables → Actions**:
+1. `VERCEL_TOKEN` — Create at [vercel.com/account/tokens](https://vercel.com/account/tokens)
+2. `VERCEL_ORG_ID` — Run `npx vercel link` locally and copy `orgId` from `.vercel/project.json`
+3. `VERCEL_PROJECT_ID` — Copy `projectId` from `.vercel/project.json`
 
 ## Project Structure
 
