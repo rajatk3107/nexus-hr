@@ -15,6 +15,8 @@ export interface OrgSummary {
   dailyTargetHours: number;
   monthlyTargetHours: number;
   workingDaysPerMonth: number;
+  includeOvertime?: boolean;
+  overtimeMultiplier?: number;
 }
 
 export interface AuthMembership {

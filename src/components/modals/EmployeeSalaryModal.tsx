@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { Download, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { apiFetch, downloadDataUrl } from '@/lib/api-client';
 import {
   computeSalary,
   formatMoney,
@@ -14,6 +14,20 @@ import { Modal } from '@/components/ui/BadgesAndModal';
 import type { OrgSummary } from '@/hooks/useAuth';
 import type { OrgRole } from '@/models/OrganizationMembership';
 
+export interface KycDocValue {
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  uploadedAt?: string;
+}
+
+export interface EmployeeKycValue {
+  aadhaarNumber?: string;
+  panNumber?: string;
+  aadhaarCard?: KycDocValue | null;
+  panCard?: KycDocValue | null;
+}
+
 export interface EditableEmployee {
   id: string;
   code: string;
@@ -22,12 +36,43 @@ export interface EditableEmployee {
   roleTitle: string;
   department: string;
   dailyTargetHours: number;
+  monthlyOffDays?: number;
   monthlyTargetHours: number;
   salary: {
     taxRegime: string;
     earnings: SalaryEarning[];
     deductions: SalaryDeduction[];
   };
+  kyc?: EmployeeKycValue;
+}
+
+const MAX_DOC_BYTES = 1.5 * 1024 * 1024; // 1.5 MB per file
+
+function readFileAsDoc(file: File): Promise<KycDocValue> {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_DOC_BYTES) {
+      reject(new Error('File size must be 1.5 MB or smaller'));
+      return;
+    }
+    const allowed = /^image\/(png|jpeg|jpg|webp)$|^application\/pdf$/i.test(
+      file.type
+    );
+    if (!allowed) {
+      reject(new Error('Only PNG, JPG, WEBP, or PDF files are supported'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve({
+        fileName: file.name,
+        mimeType: file.type,
+        dataUrl: String(reader.result || ''),
+        uploadedAt: new Date().toISOString(),
+      });
+    };
+    reader.onerror = () => reject(new Error('Failed to read selected file'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export function EmployeeSalaryModal(props: {
@@ -90,8 +135,18 @@ function EmployeeSalaryModalInner({
   const [dailyTargetHours, setDailyTargetHours] = useState(
     employee?.dailyTargetHours ?? org.dailyTargetHours
   );
-  const [monthlyTargetHours, setMonthlyTargetHours] = useState(
-    employee?.monthlyTargetHours ?? org.monthlyTargetHours
+  const [monthlyOffDays, setMonthlyOffDays] = useState(
+    employee?.monthlyOffDays ?? Math.max(0, 30 - org.workingDaysPerMonth)
+  );
+  const [aadhaarNumber, setAadhaarNumber] = useState(
+    employee?.kyc?.aadhaarNumber ?? ''
+  );
+  const [panNumber, setPanNumber] = useState(employee?.kyc?.panNumber ?? '');
+  const [aadhaarCard, setAadhaarCard] = useState<KycDocValue | null>(
+    employee?.kyc?.aadhaarCard ?? null
+  );
+  const [panCard, setPanCard] = useState<KycDocValue | null>(
+    employee?.kyc?.panCard ?? null
   );
   const [taxRegime, setTaxRegime] = useState(
     employee?.salary.taxRegime || regimes[0]
@@ -147,6 +202,26 @@ function EmployeeSalaryModalInner({
     ]);
   }
 
+  async function handleDocUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: 'aadhaar' | 'pan'
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const doc = await readFileAsDoc(file);
+      if (kind === 'aadhaar') setAadhaarCard(doc);
+      else setPanCard(doc);
+      showToast(`Attached ${file.name}`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to attach file',
+        'error'
+      );
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -161,6 +236,13 @@ function EmployeeSalaryModalInner({
       return;
     }
 
+    const kycPayload = {
+      aadhaarNumber: aadhaarNumber.trim(),
+      panNumber: panNumber.trim().toUpperCase(),
+      aadhaarCard,
+      panCard,
+    };
+
     setSaving(true);
     try {
       if (isEdit && employee) {
@@ -172,7 +254,8 @@ function EmployeeSalaryModalInner({
           payload.department = department.trim() || 'General';
           payload.email = email.trim();
           payload.dailyTargetHours = dailyTargetHours;
-          payload.monthlyTargetHours = monthlyTargetHours;
+          payload.monthlyOffDays = monthlyOffDays;
+          payload.kyc = kycPayload;
         }
         if (canEditSalary) {
           payload.salary = {
@@ -198,7 +281,8 @@ function EmployeeSalaryModalInner({
               email.trim() ||
               `${name.trim().toLowerCase().replace(/\s+/g, '.')}@company.com`,
             dailyTargetHours,
-            monthlyTargetHours,
+            monthlyOffDays,
+            kyc: kycPayload,
             salary: {
               taxRegime,
               earnings: cleanEarnings,
@@ -230,7 +314,7 @@ function EmployeeSalaryModalInner({
               : `Add Employee to ${org.name}`}
           </h3>
           <p className="text-xs text-slate-500 truncate">
-            Configure profile, hour targets, custom salary components &amp; taxation (
+            Configure profile, work policy, optional KYC docs &amp; compensation (
             {org.currency})
           </p>
         </div>
@@ -331,19 +415,174 @@ function EmployeeSalaryModalInner({
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Monthly Target (h)
+                  Monthly Off (days)
                 </label>
                 <input
                   type="number"
-                  min={1}
-                  max={744}
+                  step="1"
+                  min={0}
+                  max={31}
                   disabled={!canEditProfile}
-                  value={monthlyTargetHours}
-                  onChange={(e) =>
-                    setMonthlyTargetHours(Number(e.target.value) || 176)
-                  }
+                  value={monthlyOffDays}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setMonthlyOffDays(Number.isFinite(val) ? Math.max(0, Math.min(31, val)) : 0);
+                  }}
+                  title="Total monthly off days including Sundays and holidays"
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 disabled:opacity-60"
                 />
+              </div>
+            </div>
+          </div>
+
+          {/* Optional KYC & Identity Documents */}
+          <div className="border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <span className="font-bold text-slate-900">
+                  KYC &amp; Identity Documents
+                </span>
+                <p className="text-[11px] text-slate-500">
+                  Optional — Aadhaar &amp; PAN details can be added or updated later
+                </p>
+              </div>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                Optional · Max 1.5 MB/file
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Aadhaar */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Aadhaar Number
+                  </label>
+                  <input
+                    disabled={!canEditProfile}
+                    value={aadhaarNumber}
+                    onChange={(e) => setAadhaarNumber(e.target.value)}
+                    placeholder="e.g. 1234 5678 9012"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <span className="block font-semibold text-slate-700 mb-1">
+                    Aadhaar Card Upload
+                  </span>
+                  {aadhaarCard ? (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadDataUrl(
+                            aadhaarCard.dataUrl,
+                            aadhaarCard.fileName
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 text-indigo-600 hover:underline font-medium truncate min-w-0"
+                        title="Download Aadhaar card"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{aadhaarCard.fileName}</span>
+                        <Download className="w-3 h-3 shrink-0" />
+                      </button>
+                      {canEditProfile && (
+                        <button
+                          type="button"
+                          onClick={() => setAadhaarCard(null)}
+                          className="text-slate-400 hover:text-rose-600 shrink-0"
+                          aria-label="Remove Aadhaar card"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <label
+                      className={`w-full px-2.5 py-2 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center gap-1.5 text-slate-600 font-medium ${
+                        canEditProfile
+                          ? 'cursor-pointer hover:border-indigo-400 hover:text-indigo-700'
+                          : 'opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Image / PDF</span>
+                      <input
+                        type="file"
+                        disabled={!canEditProfile}
+                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                        onChange={(e) => handleDocUpload(e, 'aadhaar')}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              {/* PAN */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    PAN Number
+                  </label>
+                  <input
+                    disabled={!canEditProfile}
+                    value={panNumber}
+                    onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                    placeholder="e.g. ABCDE1234F"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white uppercase disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <span className="block font-semibold text-slate-700 mb-1">
+                    PAN Card Upload
+                  </span>
+                  {panCard ? (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadDataUrl(panCard.dataUrl, panCard.fileName)
+                        }
+                        className="inline-flex items-center gap-1.5 text-indigo-600 hover:underline font-medium truncate min-w-0"
+                        title="Download PAN card"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{panCard.fileName}</span>
+                        <Download className="w-3 h-3 shrink-0" />
+                      </button>
+                      {canEditProfile && (
+                        <button
+                          type="button"
+                          onClick={() => setPanCard(null)}
+                          className="text-slate-400 hover:text-rose-600 shrink-0"
+                          aria-label="Remove PAN card"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <label
+                      className={`w-full px-2.5 py-2 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center gap-1.5 text-slate-600 font-medium ${
+                        canEditProfile
+                          ? 'cursor-pointer hover:border-indigo-400 hover:text-indigo-700'
+                          : 'opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Image / PDF</span>
+                      <input
+                        type="file"
+                        disabled={!canEditProfile}
+                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                        onChange={(e) => handleDocUpload(e, 'pan')}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
               </div>
             </div>
           </div>

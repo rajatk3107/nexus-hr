@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
           dailyTargetHours: number;
           monthlyTargetHours: number;
           workingDaysPerMonth: number;
+          includeOvertime?: boolean;
+          overtimeMultiplier?: number;
         };
         return {
           id: m._id.toString(),
@@ -65,6 +67,8 @@ export async function POST(req: NextRequest) {
             dailyTargetHours: org.dailyTargetHours,
             monthlyTargetHours: org.monthlyTargetHours,
             workingDaysPerMonth: org.workingDaysPerMonth,
+            includeOvertime: org.includeOvertime ?? false,
+            overtimeMultiplier: org.overtimeMultiplier ?? 1,
           },
         };
       });

@@ -204,6 +204,7 @@ export function EmployeeOverviewDrawer({
                   </div>
                   <div className="text-xs text-slate-500">
                     Worked today vs {data.employee.dailyTargetHours}h target ·{' '}
+                    {data.employee.monthlyOffDays ?? 4} off days/mo ·{' '}
                     <span className="text-amber-700 font-medium">
                       {formatHM(todayBreak)} unavailable
                     </span>
@@ -361,6 +362,86 @@ export function EmployeeOverviewDrawer({
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* KYC & Identity Documents */}
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    KYC &amp; Identity Documents
+                  </h4>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onEditSalary(data.employee)}
+                      className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Update KYC
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Aadhaar
+                    </div>
+                    <div className="font-mono font-semibold text-slate-900">
+                      {data.employee.kyc?.aadhaarNumber || 'Not provided'}
+                    </div>
+                    {data.employee.kyc?.aadhaarCard ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadFile(
+                            `/api/orgs/${org.id}/employees/${data.employee.id}/kyc/aadhaarCard`,
+                            data.employee.kyc?.aadhaarCard?.fileName ||
+                              'aadhaar-card'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span className="truncate max-w-[160px]">
+                          Download {data.employee.kyc.aadhaarCard.fileName}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="text-[11px] text-slate-400">
+                        No card uploaded
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      PAN
+                    </div>
+                    <div className="font-mono font-semibold text-slate-900">
+                      {data.employee.kyc?.panNumber || 'Not provided'}
+                    </div>
+                    {data.employee.kyc?.panCard ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadFile(
+                            `/api/orgs/${org.id}/employees/${data.employee.id}/kyc/panCard`,
+                            data.employee.kyc?.panCard?.fileName || 'pan-card'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span className="truncate max-w-[160px]">
+                          Download {data.employee.kyc.panCard.fileName}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="text-[11px] text-slate-400">
+                        No card uploaded
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Daily Punch Log */}

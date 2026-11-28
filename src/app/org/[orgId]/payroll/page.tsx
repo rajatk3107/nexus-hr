@@ -1,23 +1,39 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, SlidersHorizontal } from 'lucide-react';
-import { apiFetch, downloadFile } from '@/lib/api-client';
-import { getDateKeyInTimezone } from '@/lib/domain/attendance';
-import { formatMoney, type SalaryResult } from '@/lib/domain/salary';
-import { useOrg } from '@/components/layout/OrgContext';
-import { useToast } from '@/components/Providers';
+import React, { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Calculator,
+  Calendar,
+  Clock,
+  Download,
+  Save,
+  SlidersHorizontal,
+} from "lucide-react";
+import { apiFetch, downloadFile } from "@/lib/api-client";
+import { getDateKeyInTimezone } from "@/lib/domain/attendance";
+import {
+  formatMoney,
+  getPreviousMonthKey,
+  type MonthlySalaryEstimate,
+  type SalaryResult,
+} from "@/lib/domain/salary";
+import { useOrg } from "@/components/layout/OrgContext";
+import { useToast } from "@/components/Providers";
+import { PageShimmerSkeleton } from "@/components/ui/Skeleton";
 import {
   EmployeeSalaryModal,
   type EditableEmployee,
-} from '@/components/modals/EmployeeSalaryModal';
+} from "@/components/modals/EmployeeSalaryModal";
 
 interface PayrollEmployee extends EditableEmployee {
   avatarInitials: string;
   avatarColor: string;
   computedSalary: SalaryResult;
+  salaryEstimate: MonthlySalaryEstimate;
 }
+
+const PRESET_MULTIPLIERS = [1, 1.25, 1.5, 2];
 
 export default function PayrollPage() {
   const { org, membership } = useOrg();
@@ -25,51 +41,105 @@ export default function PayrollPage() {
   const qc = useQueryClient();
 
   const currentMonth = getDateKeyInTimezone(org.timezone).slice(0, 7);
+  const lastMonth = getPreviousMonthKey(currentMonth);
+
+  const orgIncludeOt = org.includeOvertime ?? false;
+  const orgOtMult = org.overtimeMultiplier ?? 1;
+
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [includeOvertime, setIncludeOvertime] = useState(orgIncludeOt);
+  const [overtimeMultiplier, setOvertimeMultiplier] = useState(orgOtMult);
+  const [customMode, setCustomMode] = useState(
+    !PRESET_MULTIPLIERS.includes(orgOtMult),
+  );
+  const [savingPolicy, setSavingPolicy] = useState(false);
+
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['org', org.id, 'employees'],
+  const { data, isLoading, isFetching, refetch } = useQuery({
+    queryKey: [
+      "org",
+      org.id,
+      "employees",
+      "payroll",
+      selectedMonth,
+      includeOvertime,
+      overtimeMultiplier,
+    ],
     queryFn: () =>
-      apiFetch<{ employees: PayrollEmployee[] }>(
-        `/api/orgs/${org.id}/employees`
+      apiFetch<{ month: string; employees: PayrollEmployee[] }>(
+        `/api/orgs/${org.id}/employees?month=${selectedMonth}&includeOvertime=${includeOvertime}&overtimeMultiplier=${overtimeMultiplier}`,
       ),
   });
 
+  async function handleCalculateSalary() {
+    const res = await refetch();
+    const list = res.data?.employees || data?.employees || [];
+    const totalEstNet = list.reduce(
+      (sum, emp) => sum + emp.salaryEstimate.estimatedNet,
+      0
+    );
+    showToast(
+      `Calculated ${selectedMonth} salary — Est. Net Payout: ${formatMoney(
+        totalEstNet,
+        org.symbol,
+        org.currency
+      )}`
+    );
+  }
+
   const canEditSalary =
-    membership.role === 'SUPER_ADMIN' || membership.role === 'PAYROLL_ADMIN';
+    membership.role === "SUPER_ADMIN" || membership.role === "PAYROLL_ADMIN";
   const canDownloadPayslip =
-    membership.role === 'SUPER_ADMIN' || membership.role === 'PAYROLL_ADMIN';
+    membership.role === "SUPER_ADMIN" || membership.role === "PAYROLL_ADMIN";
+  const isSuperAdmin = membership.role === "SUPER_ADMIN";
+  const policyChanged =
+    includeOvertime !== orgIncludeOt || overtimeMultiplier !== orgOtMult;
+
+  async function handleSaveOvertimePolicy() {
+    setSavingPolicy(true);
+    try {
+      await apiFetch(`/api/orgs/${org.id}/policy`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          includeOvertime,
+          overtimeMultiplier,
+        }),
+      });
+      await qc.invalidateQueries({ queryKey: ["auth", "me"] });
+      showToast(
+        includeOvertime
+          ? `Saved org overtime policy (${overtimeMultiplier}x normal rate)`
+          : "Saved org overtime policy (excluded from salary)",
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to save overtime policy",
+        "error",
+      );
+    } finally {
+      setSavingPolicy(false);
+    }
+  }
 
   async function handlePayslip(emp: PayrollEmployee) {
     try {
       await downloadFile(
-        `/api/orgs/${org.id}/exports/payslip/${emp.id}.pdf?month=${currentMonth}`,
-        `payslip-${emp.code}-${currentMonth}.pdf`
+        `/api/orgs/${org.id}/exports/payslip/${emp.id}.pdf?month=${selectedMonth}`,
+        `payslip-${emp.code}-${selectedMonth}.pdf`,
       );
-      showToast(`Downloaded payslip for ${emp.name}`);
+      showToast(`Downloaded payslip for ${emp.name} (${selectedMonth})`);
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Failed to download PDF',
-        'error'
+        err instanceof Error ? err.message : "Failed to download PDF",
+        "error",
       );
     }
   }
 
   if (isLoading || !data) {
-    return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="h-24 bg-white border border-slate-200 rounded-2xl animate-pulse"
-            />
-          ))}
-        </div>
-        <div className="h-56 bg-white border border-slate-200 rounded-2xl animate-pulse" />
-      </div>
-    );
+    return <PageShimmerSkeleton />;
   }
 
   const sums = data.employees.reduce(
@@ -78,16 +148,172 @@ export default function PayrollPage() {
       a.ded += e.computedSalary.totalDeductions;
       a.net += e.computedSalary.net;
       a.tax += e.computedSalary.totalTaxOnly;
+      a.estGross += e.salaryEstimate.estimatedGross;
+      a.estNet += e.salaryEstimate.estimatedNet;
+      a.totalOtHours += e.salaryEstimate.overtimeHours;
+      a.totalOtNet += e.salaryEstimate.overtimeNet;
       return a;
     },
-    { gross: 0, ded: 0, net: 0, tax: 0 }
+    {
+      gross: 0,
+      ded: 0,
+      net: 0,
+      tax: 0,
+      estGross: 0,
+      estNet: 0,
+      totalOtHours: 0,
+      totalOtNet: 0,
+    },
   );
 
   return (
     <div className="space-y-4">
+      {/* Calculation Period & Overtime Switcher */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <Calculator className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Salary Calculator &amp; Prorated Estimate
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                (Total Salary ÷ (Daily Hours × Working Days)) × Regular Hours +
+                Overtime
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedMonth(lastMonth)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                selectedMonth === lastMonth
+                  ? "bg-indigo-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              Last Month ({lastMonth})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedMonth(currentMonth)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                selectedMonth === currentMonth
+                  ? "bg-indigo-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              This Month ({currentMonth})
+            </button>
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-xl">
+              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedMonth(e.target.value);
+                }}
+                aria-label="Select payroll month"
+                className="bg-transparent focus:outline-none text-xs font-semibold"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={isFetching}
+              onClick={handleCalculateSalary}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-60"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              {isFetching ? 'Calculating...' : 'Calculate Salary'}
+            </button>
+          </div>
+        </div>
+
+        {/* Overtime Rate Configuration */}
+        <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3 flex-wrap">
+            <label className="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={includeOvertime}
+                onChange={(e) => setIncludeOvertime(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Include Overtime Hours in Salary</span>
+            </label>
+
+            {includeOvertime ? (
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-slate-500">Overtime Rate:</span>
+                <select
+                  value={customMode ? "custom" : String(overtimeMultiplier)}
+                  onChange={(e) => {
+                    if (e.target.value === "custom") {
+                      setCustomMode(true);
+                    } else {
+                      setCustomMode(false);
+                      setOvertimeMultiplier(Number(e.target.value) || 1);
+                    }
+                  }}
+                  aria-label="Overtime rate multiplier"
+                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-800"
+                >
+                  <option value="1">1x (Same as normal rate)</option>
+                  <option value="1.25">1.25x Normal Rate</option>
+                  <option value="1.5">1.5x Normal Rate</option>
+                  <option value="2">2x (Double normal rate)</option>
+                  <option value="custom">Custom Multiple</option>
+                </select>
+                {customMode && (
+                  <div className="inline-flex items-center gap-1">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0.5}
+                      max={10}
+                      value={overtimeMultiplier}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setOvertimeMultiplier(
+                          Number.isFinite(v) && v >= 0.5 ? v : 1,
+                        );
+                      }}
+                      aria-label="Custom overtime multiplier"
+                      className="w-20 px-2 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-right font-semibold"
+                    />
+                    <span className="text-slate-500 font-semibold">×</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                Overtime hours are tracked &amp; displayed without extra pay
+              </span>
+            )}
+          </div>
+
+          {isSuperAdmin && policyChanged && (
+            <button
+              type="button"
+              disabled={savingPolicy}
+              onClick={handleSaveOvertimePolicy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold shrink-0 disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {savingPolicy ? "Saving..." : "Save as Org Default"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Monthly Gross</div>
+          <div className="text-xs text-slate-500">Base Monthly Gross</div>
           <div className="text-xl font-bold text-slate-900 mt-1">
             {formatMoney(sums.gross, org.symbol, org.currency)}
           </div>
@@ -96,38 +322,46 @@ export default function PayrollPage() {
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Total Deductions</div>
-          <div className="text-xl font-bold text-rose-600 mt-1">
-            {formatMoney(sums.ded, org.symbol, org.currency)}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            Tax + Statutory
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Est. Tax Withheld</div>
-          <div className="text-xl font-bold text-amber-600 mt-1">
-            {formatMoney(sums.tax, org.symbol, org.currency)}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            {sums.gross ? ((sums.tax / sums.gross) * 100).toFixed(1) : 0}% eff.
-            rate
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Net Take-Home</div>
-          <div className="text-xl font-bold text-emerald-700 mt-1">
+          <div className="text-xs text-slate-500">Base Net Take-Home</div>
+          <div className="text-xl font-bold text-slate-900 mt-1">
             {formatMoney(sums.net, org.symbol, org.currency)}
           </div>
-          <div className="text-[11px] text-emerald-600 mt-0.5">
-            Ready for payout
+          <div className="text-[11px] text-rose-600 mt-0.5">
+            -{formatMoney(sums.ded, org.symbol, org.currency)} ded/tax
+          </div>
+        </div>
+        <div className="bg-indigo-50/60 border border-indigo-200 rounded-2xl p-4">
+          <div className="text-xs text-indigo-800 font-medium">
+            Est. Gross ({selectedMonth})
+          </div>
+          <div className="text-xl font-bold text-indigo-900 mt-1">
+            {formatMoney(sums.estGross, org.symbol, org.currency)}
+          </div>
+          <div className="text-[11px] text-indigo-600 mt-0.5">
+            Total OT: {sums.totalOtHours.toFixed(1)}h
+          </div>
+        </div>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4">
+          <div className="text-xs text-emerald-800 font-medium">
+            Est. Net Payout ({selectedMonth})
+          </div>
+          <div className="text-xl font-bold text-emerald-800 mt-1">
+            {formatMoney(sums.estNet, org.symbol, org.currency)}
+          </div>
+          <div className="text-[11px] text-emerald-700 mt-0.5">
+            {includeOvertime
+              ? `Includes ${overtimeMultiplier}x OT (+${formatMoney(sums.totalOtNet, org.symbol, org.currency)})`
+              : "Regular hours only (OT excluded)"}
           </div>
         </div>
       </div>
 
+      {/* Employee Cards */}
       <div className="space-y-3">
         {data.employees.map((emp) => {
           const c = emp.computedSalary;
+          const est = emp.salaryEstimate;
+
           return (
             <div
               key={emp.id}
@@ -145,7 +379,7 @@ export default function PayrollPage() {
                       {emp.name}
                     </div>
                     <div className="text-xs text-slate-500">
-                      {emp.roleTitle} ·{' '}
+                      {emp.roleTitle} ·{" "}
                       <span className="font-medium text-indigo-600">
                         {emp.salary.taxRegime}
                       </span>
@@ -178,6 +412,64 @@ export default function PayrollPage() {
                 </div>
               </div>
 
+              {/* Prorated Estimate Banner */}
+              <div className="bg-slate-900 text-white rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="space-y-1">
+                  <div className="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
+                    <span>
+                      {selectedMonth}:{" "}
+                      <strong>{est.workedHours.toFixed(1)}h</strong> worked /{" "}
+                      {est.targetMonthHours}h required ({est.dailyTargetHours}h
+                      × {est.totalWorkingDays}d)
+                    </span>
+                    {est.overtimeHours > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                        <Clock className="w-3 h-3" />
+                        Overtime: +{est.overtimeHours.toFixed(1)}h
+                      </span>
+                    ) : est.targetMonthHours - est.workedHours > 0.05 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30">
+                        <Clock className="w-3 h-3" />
+                        Shortfall: -
+                        {(est.targetMonthHours - est.workedHours).toFixed(1)}h
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                        <Clock className="w-3 h-3" />
+                        Full Attendance (100%)
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-indigo-300">
+                    Normal Rate:{" "}
+                    {formatMoney(est.hourlyRateNet, org.symbol, org.currency)}
+                    /hr net · Regular:{" "}
+                    {formatMoney(est.regularNet, org.symbol, org.currency)}
+                    {est.overtimeHours > 0 &&
+                      (includeOvertime
+                        ? ` + OT (${overtimeMultiplier}x): ${formatMoney(est.overtimeNet, org.symbol, org.currency)}`
+                        : " (OT not added to pay)")}
+                  </div>
+                </div>
+                <div className="text-left sm:text-right shrink-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                    Estimated Net Payout
+                  </div>
+                  <div className="text-base font-bold text-emerald-400">
+                    {formatMoney(est.estimatedNet, org.symbol, org.currency)}{" "}
+                    <span className="text-[11px] font-normal text-slate-300">
+                      (Gross{" "}
+                      {formatMoney(
+                        est.estimatedGross,
+                        org.symbol,
+                        org.currency,
+                      )}
+                      )
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
                   <div className="font-semibold text-slate-700 flex justify-between border-b border-slate-200 pb-1">
@@ -206,11 +498,7 @@ export default function PayrollPage() {
                     </span>
                     <span>
                       -
-                      {formatMoney(
-                        c.totalDeductions,
-                        org.symbol,
-                        org.currency
-                      )}
+                      {formatMoney(c.totalDeductions, org.symbol, org.currency)}
                     </span>
                   </div>
                   {c.computedDeductions.map((item) => (
@@ -219,8 +507,8 @@ export default function PayrollPage() {
                       className="flex justify-between text-slate-600"
                     >
                       <span>
-                        {item.name}{' '}
-                        {item.mode === 'percent' && (
+                        {item.name}{" "}
+                        {item.mode === "percent" && (
                           <span className="text-[10px] text-slate-400">
                             ({item.value}%)
                           </span>
@@ -231,7 +519,7 @@ export default function PayrollPage() {
                         {formatMoney(
                           item.computedAmount,
                           org.symbol,
-                          org.currency
+                          org.currency,
                         )}
                       </span>
                     </div>
@@ -241,17 +529,18 @@ export default function PayrollPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                 <span className="text-slate-500">
-                  Annual CTC:{' '}
+                  Annual CTC:{" "}
                   <strong className="text-slate-800">
                     {formatMoney(c.annualCTC, org.symbol, org.currency)}
-                  </strong>{' '}
-                  · Eff. Tax:{' '}
+                  </strong>{" "}
+                  · Eff. Tax:{" "}
                   <strong className="text-amber-700">
                     {c.effectiveTaxRate.toFixed(1)}%
                   </strong>
                 </span>
                 <span className="text-sm font-bold text-emerald-700">
-                  Net Monthly: {formatMoney(c.net, org.symbol, org.currency)}
+                  Base Net Monthly:{" "}
+                  {formatMoney(c.net, org.symbol, org.currency)}
                 </span>
               </div>
             </div>
@@ -265,7 +554,7 @@ export default function PayrollPage() {
         userRole={membership.role}
         employee={editingEmp}
         onClose={() => setModalOpen(false)}
-        onSaved={() => qc.invalidateQueries({ queryKey: ['org', org.id] })}
+        onSaved={() => qc.invalidateQueries({ queryKey: ["org", org.id] })}
       />
     </div>
   );

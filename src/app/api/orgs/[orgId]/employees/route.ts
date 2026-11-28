@@ -2,7 +2,11 @@ import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
-import { computeSalary } from '@/lib/domain/salary';
+import {
+  computeMonthlySalaryEstimate,
+  computeSalary,
+  getPreviousMonthKey,
+} from '@/lib/domain/salary';
 import {
   deriveLiveDayMetrics,
   flagPriorMissingPunchOuts,
@@ -33,7 +37,27 @@ export async function GET(
 
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
-    const monthPrefix = todayKey.slice(0, 7); // YYYY-MM
+    const currentMonth = todayKey.slice(0, 7);
+    const periodParam = url.searchParams.get('period');
+    const monthParam = url.searchParams.get('month');
+    const includeOtParam = url.searchParams.get('includeOvertime');
+    const otMultiplierParam = url.searchParams.get('overtimeMultiplier');
+
+    const includeOvertime =
+      includeOtParam !== null
+        ? includeOtParam === 'true'
+        : org.includeOvertime ?? false;
+    const overtimeMultiplier =
+      otMultiplierParam !== null && Number.isFinite(Number(otMultiplierParam))
+        ? Math.max(0.5, Number(otMultiplierParam))
+        : org.overtimeMultiplier ?? 1;
+
+    const monthPrefix =
+      periodParam === 'last_month'
+        ? getPreviousMonthKey(currentMonth)
+        : monthParam && /^\d{4}-\d{2}$/.test(monthParam)
+        ? monthParam
+        : currentMonth;
 
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
@@ -47,11 +71,20 @@ export async function GET(
       .lean();
 
     const empIds = employees.map((e) => e._id);
-    const monthDays = await AttendanceDay.find({
-      orgId,
-      employeeId: { $in: empIds },
-      dateKey: { $regex: `^${monthPrefix}` },
-    }).lean();
+    const [monthDays, todayDocs] = await Promise.all([
+      AttendanceDay.find({
+        orgId,
+        employeeId: { $in: empIds },
+        dateKey: { $regex: `^${monthPrefix}` },
+      }).lean(),
+      monthPrefix === currentMonth
+        ? Promise.resolve([])
+        : AttendanceDay.find({
+            orgId,
+            employeeId: { $in: empIds },
+            dateKey: todayKey,
+          }).lean(),
+    ]);
 
     const daysByEmp = new Map<string, typeof monthDays>();
     for (const d of monthDays) {
@@ -61,13 +94,23 @@ export async function GET(
       daysByEmp.set(k, arr);
     }
 
+    const todayByEmp = new Map(
+      (monthPrefix === currentMonth
+        ? monthDays.filter((d) => d.dateKey === todayKey)
+        : todayDocs
+      ).map((d) => [d.employeeId.toString(), d])
+    );
+
     const enriched = employees
       .map((emp) => {
         const empDays = daysByEmp.get(emp._id.toString()) || [];
-        const todayDoc = empDays.find((d) => d.dateKey === todayKey) || null;
+        const todayDoc = todayByEmp.get(emp._id.toString()) || null;
         const live = deriveLiveDayMetrics(todayDoc, now);
 
-        const priorDays = empDays.filter((d) => d.dateKey < todayKey);
+        const priorDays =
+          monthPrefix === currentMonth
+            ? empDays.filter((d) => d.dateKey < todayKey)
+            : empDays;
         const priorMonthWorkedSec = priorDays.reduce(
           (acc, d) => acc + (d.totalWorkedSec || 0),
           0
@@ -84,7 +127,22 @@ export async function GET(
         ).length;
         const hasMissingPunch = empDays.some((d) => d.missingPunchFlag);
 
+        const isCurrentMonth = monthPrefix === currentMonth;
+        const totalMonthWorkedSec =
+          priorMonthWorkedSec + (isCurrentMonth ? live.workedTodaySec : 0);
+        const totalMonthBreakSec =
+          priorMonthBreakSec + (isCurrentMonth ? live.breakTodaySec : 0);
+
         const sal = computeSalary(emp.salary);
+        const salaryEstimate = computeMonthlySalaryEstimate({
+          month: monthPrefix,
+          baseSalary: sal,
+          dailyTargetHours: emp.dailyTargetHours,
+          monthlyOffDays: emp.monthlyOffDays ?? 4,
+          totalWorkedSec: totalMonthWorkedSec,
+          includeOvertime,
+          overtimeMultiplier,
+        });
 
         return {
           id: emp._id.toString(),
@@ -96,18 +154,26 @@ export async function GET(
           avatarInitials: emp.avatarInitials,
           avatarColor: emp.avatarColor,
           dailyTargetHours: emp.dailyTargetHours,
+          monthlyOffDays: emp.monthlyOffDays ?? 4,
           monthlyTargetHours: emp.monthlyTargetHours,
           isActive: emp.isActive,
           salary: emp.salary,
+          kyc: emp.kyc || {
+            aadhaarNumber: '',
+            panNumber: '',
+            aadhaarCard: null,
+            panCard: null,
+          },
           computedSalary: sal,
+          salaryEstimate,
           live,
           monthMetrics: {
             daysPresentMonth,
             daysAbsentMonth,
             priorMonthWorkedSec,
             priorMonthBreakSec,
-            monthWorkedSec: priorMonthWorkedSec + live.workedTodaySec,
-            monthBreakSec: priorMonthBreakSec + live.breakTodaySec,
+            monthWorkedSec: totalMonthWorkedSec,
+            monthBreakSec: totalMonthBreakSec,
             hasMissingPunch,
           },
         };
@@ -124,7 +190,7 @@ export async function GET(
         return matchSearch && matchStatus;
       });
 
-    return ok({ employees: enriched });
+    return ok({ month: monthPrefix, employees: enriched });
   } catch (error) {
     return handleApiError(error);
   }
@@ -201,6 +267,13 @@ export async function POST(
             ],
           };
 
+    const dailyHrs = parsed.dailyTargetHours ?? org.dailyTargetHours;
+    const offDays =
+      parsed.monthlyOffDays ?? Math.max(0, 30 - org.workingDaysPerMonth);
+    const monthlyHrs =
+      parsed.monthlyTargetHours ??
+      Math.max(dailyHrs, Math.round((30 - offDays) * dailyHrs));
+
     const emp = await EmployeeProfile.create({
       orgId,
       userId: existingUser?._id,
@@ -211,10 +284,29 @@ export async function POST(
       department: parsed.department.trim(),
       avatarInitials: getInitials(parsed.name),
       avatarColor: pickAvatarColor(parsed.code + parsed.name),
-      dailyTargetHours: parsed.dailyTargetHours ?? org.dailyTargetHours,
-      monthlyTargetHours: parsed.monthlyTargetHours ?? org.monthlyTargetHours,
+      dailyTargetHours: dailyHrs,
+      monthlyOffDays: offDays,
+      monthlyTargetHours: monthlyHrs,
       isActive: true,
       salary: parsed.salary || defaultSalary,
+      kyc: parsed.kyc
+        ? {
+            aadhaarNumber: parsed.kyc.aadhaarNumber || '',
+            panNumber: parsed.kyc.panNumber || '',
+            aadhaarCard: parsed.kyc.aadhaarCard
+              ? {
+                  ...parsed.kyc.aadhaarCard,
+                  uploadedAt: new Date(),
+                }
+              : null,
+            panCard: parsed.kyc.panCard
+              ? {
+                  ...parsed.kyc.panCard,
+                  uploadedAt: new Date(),
+                }
+              : null,
+          }
+        : undefined,
     });
 
     return ok(
@@ -229,8 +321,10 @@ export async function POST(
           avatarInitials: emp.avatarInitials,
           avatarColor: emp.avatarColor,
           dailyTargetHours: emp.dailyTargetHours,
+          monthlyOffDays: emp.monthlyOffDays,
           monthlyTargetHours: emp.monthlyTargetHours,
           salary: emp.salary,
+          kyc: emp.kyc,
           computedSalary: computeSalary(emp.salary),
         },
       },

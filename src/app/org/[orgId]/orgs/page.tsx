@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, Lock, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
@@ -29,6 +29,8 @@ export default function OrgsPage() {
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [memberName, setMemberName] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
+  const [memberPassword, setMemberPassword] = useState('');
+  const [showMemberPass, setShowMemberPass] = useState(false);
   const [memberRole, setMemberRole] = useState<
     'HR_ADMIN' | 'PAYROLL_ADMIN' | 'SUPER_ADMIN' | 'PUNCH_OPERATOR'
   >('HR_ADMIN');
@@ -65,9 +67,24 @@ export default function OrgsPage() {
     }
   }
 
+  function openMemberModal(
+    defaultRole: 'HR_ADMIN' | 'PAYROLL_ADMIN' | 'SUPER_ADMIN' | 'PUNCH_OPERATOR'
+  ) {
+    setMemberRole(defaultRole);
+    setMemberName('');
+    setMemberEmail('');
+    setMemberPassword('');
+    setShowMemberPass(false);
+    setAddMemberOpen(true);
+  }
+
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
     if (!memberName.trim() || !memberEmail.trim()) return;
+    if (memberPassword.trim() && memberPassword.trim().length < 8) {
+      showToast('Password must be at least 8 characters', 'error');
+      return;
+    }
     setAddingMember(true);
     try {
       await apiFetch(`/api/orgs/${org.id}/members`, {
@@ -76,11 +93,17 @@ export default function OrgsPage() {
           name: memberName.trim(),
           email: memberEmail.trim(),
           role: memberRole,
+          ...(memberPassword.trim() ? { password: memberPassword.trim() } : {}),
         }),
       });
-      showToast(`Added ${memberName.trim()} (${memberRole})`);
+      showToast(
+        memberPassword.trim()
+          ? `Added ${memberName.trim()} (${memberRole})`
+          : `Added ${memberName.trim()} (${memberRole}) — default password: Password123!`
+      );
       setMemberName('');
       setMemberEmail('');
+      setMemberPassword('');
       setAddMemberOpen(false);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
     } catch (err) {
@@ -179,22 +202,31 @@ export default function OrgsPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Members */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Admins &amp; Punch Operators
+                Admins &amp; Punch Desk Accounts
               </h3>
               <p className="text-[11px] text-slate-500">
                 RBAC roles for {org.name}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setAddMemberOpen(true)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center gap-1"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> Add Member
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => openMemberModal('PUNCH_OPERATOR')}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center gap-1"
+              >
+                <Fingerprint className="w-3.5 h-3.5" /> + Punch Desk
+              </button>
+              <button
+                type="button"
+                onClick={() => openMemberModal('HR_ADMIN')}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Add Admin
+              </button>
+            </div>
           </div>
           <div className="space-y-2">
             {(membersData?.members || []).map((m) => (
@@ -336,13 +368,51 @@ export default function OrgsPage() {
               }
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
             >
+              <option value="PUNCH_OPERATOR">
+                Punch Desk Operator (Punch Desk Only)
+              </option>
               <option value="HR_ADMIN">HR Admin</option>
               <option value="PAYROLL_ADMIN">Payroll Admin</option>
               <option value="SUPER_ADMIN">Super Admin</option>
-              <option value="PUNCH_OPERATOR">
-                Punch Desk Operator (Restricted)
-              </option>
             </select>
+          </div>
+
+          {memberRole === 'PUNCH_OPERATOR' && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+              <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                <strong>Restricted Access:</strong> Only sees the Punch Desk
+                station (today-only punch in/out). Zero access to Live Floor,
+                Employee profiles, Attendance history, or Salary/Payroll.
+              </span>
+            </div>
+          )}
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Login Password (min 8 chars; defaults to Password123! if blank)
+            </label>
+            <div className="relative">
+              <input
+                type={showMemberPass ? 'text' : 'password'}
+                value={memberPassword}
+                onChange={(e) => setMemberPassword(e.target.value)}
+                placeholder="Password123!"
+                className="w-full pl-3 pr-9 py-2 border border-slate-200 rounded-xl bg-slate-50"
+              />
+              <button
+                type="button"
+                onClick={() => setShowMemberPass((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label={showMemberPass ? 'Hide password' : 'Show password'}
+              >
+                {showMemberPass ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
           </div>
           <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
             <button

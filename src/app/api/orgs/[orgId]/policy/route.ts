@@ -26,6 +26,12 @@ export async function PATCH(
     if (parsed.workingDaysPerMonth !== undefined) {
       org.workingDaysPerMonth = parsed.workingDaysPerMonth;
     }
+    if (parsed.includeOvertime !== undefined) {
+      org.includeOvertime = parsed.includeOvertime;
+    }
+    if (parsed.overtimeMultiplier !== undefined) {
+      org.overtimeMultiplier = parsed.overtimeMultiplier;
+    }
 
     await org.save();
 
@@ -54,6 +60,8 @@ export async function PATCH(
         dailyTargetHours: org.dailyTargetHours,
         monthlyTargetHours: org.monthlyTargetHours,
         workingDaysPerMonth: org.workingDaysPerMonth,
+        includeOvertime: org.includeOvertime ?? false,
+        overtimeMultiplier: org.overtimeMultiplier ?? 1,
       },
     });
   } catch (error) {

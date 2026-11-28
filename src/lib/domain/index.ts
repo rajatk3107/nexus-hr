@@ -13,10 +13,14 @@ export {
 } from './attendance';
 export {
   computeSalary,
+  computeMonthlySalaryEstimate,
+  getDaysInMonth,
+  getPreviousMonthKey,
   formatMoney,
   type SalaryInput,
   type SalaryResult,
   type SalaryEarning,
   type SalaryDeduction,
   type ComputedDeduction,
+  type MonthlySalaryEstimate,
 } from './salary';

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Image from 'next/image';
+import Link, { useLinkStatus } from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,6 +11,7 @@ import {
   CalendarClock,
   Clock,
   Fingerprint,
+  Loader2,
   Lock,
   LogOut,
   Menu,
@@ -28,9 +30,21 @@ import {
   type AuthMembership,
 } from '@/hooks/useAuth';
 import { RoleBadge } from '@/components/ui/BadgesAndModal';
+import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { CreateOrgModal } from '@/components/modals/CreateOrgModal';
 import { OrgProvider } from './OrgContext';
 import { cn } from '@/lib/utils';
+
+function LinkPendingSpinner() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <Loader2
+      aria-hidden="true"
+      className="w-3.5 h-3.5 animate-spin text-indigo-600 ml-auto shrink-0"
+    />
+  );
+}
 
 interface NavItem {
   id: string;
@@ -233,6 +247,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: me, isLoading, isError } = useAuthMe();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createOrgOpen, setCreateOrgOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const isTabNavigating = Boolean(pendingHref && pendingHref !== pathname);
 
   const orgId = params?.orgId;
   const currentMembership = me?.memberships.find((m) => m.orgId === orgId);
@@ -278,8 +294,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-base animate-pulse">
-            N
+          <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-center p-2 animate-pulse">
+            <Image
+              src="/nexus-hr.svg"
+              alt="NexusHR"
+              width={36}
+              height={36}
+              unoptimized
+              className="w-full h-full object-contain"
+            />
           </div>
           <p className="text-xs font-medium text-slate-500">
             Loading NexusHR workspace...
@@ -347,7 +370,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   function switchOrg(newOrgId: string) {
     const target = me?.memberships.find((m) => m.orgId === newOrgId);
     if (!target) return;
-    router.push(getDefaultRouteForMembership(target));
+    const dest = getDefaultRouteForMembership(target);
+    if (dest !== pathname) setPendingHref(dest);
+    router.push(dest);
   }
 
   async function handleLogout() {
@@ -392,8 +417,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Brand */}
           <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
-                N
+              <div className="w-9 h-9 rounded-xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-center p-1.5 shadow-xs shrink-0">
+                <Image
+                  src="/nexus-hr.svg"
+                  alt="NexusHR"
+                  width={28}
+                  height={28}
+                  unoptimized
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div>
                 <div className="font-bold text-slate-900 text-sm leading-tight">
@@ -470,14 +502,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
+              const pendingTarget = isTabNavigating && pendingHref === item.href;
               return (
                 <Link
                   key={item.id}
                   href={item.href}
-                  onClick={() => setDrawerOpen(false)}
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    if (item.href !== pathname) setPendingHref(item.href);
+                  }}
                   className={cn(
                     'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition',
-                    active
+                    active || pendingTarget
                       ? 'bg-indigo-50 text-indigo-700 font-semibold'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   )}
@@ -485,10 +521,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Icon
                     className={cn(
                       'w-4 h-4',
-                      active ? 'text-indigo-600' : 'text-slate-400'
+                      active || pendingTarget ? 'text-indigo-600' : 'text-slate-400'
                     )}
                   />
                   <span>{item.label}</span>
+                  {pendingTarget ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 animate-spin text-indigo-600 ml-auto shrink-0"
+                    />
+                  ) : (
+                    <LinkPendingSpinner />
+                  )}
                 </Link>
               );
             })}
@@ -497,10 +541,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="pt-2 mt-2 border-t border-slate-100">
                 <Link
                   href={`/org/${org.id}/desk`}
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    const target = `/org/${org.id}/desk`;
+                    if (target !== pathname) setPendingHref(target);
+                  }}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
                 >
                   <Fingerprint className="w-4 h-4 text-slate-400" />
                   <span>Open Punch Desk</span>
+                  <LinkPendingSpinner />
                 </Link>
               </div>
             )}
@@ -532,7 +582,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main Column */}
-        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+          {/* Top Navigation Progress Bar */}
+          {isTabNavigating && (
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-0 right-0 h-0.5 bg-indigo-100 overflow-hidden z-30"
+            >
+              <div className="h-full w-1/2 bg-indigo-600 nav-progress-bar" />
+            </div>
+          )}
+
           {/* Top Header */}
           <header className="min-h-[58px] lg:h-16 px-3.5 lg:px-6 py-2.5 lg:py-0 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -601,7 +661,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               !isRestrictedDesk ? 'pb-24 md:pb-6' : 'pb-6'
             )}
           >
-            {children}
+            {isTabNavigating ? <PageShimmerSkeleton /> : children}
           </main>
 
           {/* Mobile Bottom Navigation (Hidden for PUNCH_OPERATOR!) */}
@@ -613,18 +673,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
+                const pendingTarget =
+                  isTabNavigating && pendingHref === item.href;
                 return (
                   <Link
                     key={item.id}
                     href={item.href}
+                    onClick={() => {
+                      if (item.href !== pathname) setPendingHref(item.href);
+                    }}
                     className={cn(
                       'flex-1 flex flex-col items-center justify-center gap-1 py-1 rounded-lg transition',
-                      active
+                      active || pendingTarget
                         ? 'text-indigo-600 font-semibold'
                         : 'text-slate-400'
                     )}
                   >
-                    <Icon className="w-5 h-5" />
+                    {pendingTarget ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Icon className="w-5 h-5" />
+                    )}
                     <span className="text-[10px] leading-none">
                       {item.short}
                     </span>

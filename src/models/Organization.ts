@@ -13,6 +13,8 @@ export interface IOrganization extends Document {
   dailyTargetHours: number;
   monthlyTargetHours: number;
   workingDaysPerMonth: number;
+  includeOvertime: boolean;
+  overtimeMultiplier: number;
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -41,6 +43,8 @@ const OrganizationSchema = new Schema<IOrganization>(
     dailyTargetHours: { type: Number, required: true, default: 8 },
     monthlyTargetHours: { type: Number, required: true, default: 176 },
     workingDaysPerMonth: { type: Number, required: true, default: 22 },
+    includeOvertime: { type: Boolean, default: false },
+    overtimeMultiplier: { type: Number, default: 1 },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',

@@ -19,6 +19,20 @@ export interface ISalaryStructure {
   deductions: ISalaryDeduction[];
 }
 
+export interface IKycDocument {
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  uploadedAt: Date;
+}
+
+export interface IEmployeeKyc {
+  aadhaarNumber?: string;
+  panNumber?: string;
+  aadhaarCard?: IKycDocument | null;
+  panCard?: IKycDocument | null;
+}
+
 export interface IEmployeeProfile extends Document {
   _id: mongoose.Types.ObjectId;
   orgId: mongoose.Types.ObjectId;
@@ -31,9 +45,11 @@ export interface IEmployeeProfile extends Document {
   avatarInitials: string;
   avatarColor: string;
   dailyTargetHours: number;
+  monthlyOffDays: number;
   monthlyTargetHours: number;
   isActive: boolean;
   salary: ISalaryStructure;
+  kyc?: IEmployeeKyc;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +82,26 @@ const SalaryStructureSchema = new Schema<ISalaryStructure>(
   { _id: false }
 );
 
+const KycDocumentSchema = new Schema<IKycDocument>(
+  {
+    fileName: { type: String, required: true },
+    mimeType: { type: String, required: true },
+    dataUrl: { type: String, required: true },
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const EmployeeKycSchema = new Schema<IEmployeeKyc>(
+  {
+    aadhaarNumber: { type: String, trim: true, default: '' },
+    panNumber: { type: String, trim: true, uppercase: true, default: '' },
+    aadhaarCard: { type: KycDocumentSchema, default: null },
+    panCard: { type: KycDocumentSchema, default: null },
+  },
+  { _id: false }
+);
+
 const EmployeeProfileSchema = new Schema<IEmployeeProfile>(
   {
     orgId: {
@@ -91,9 +127,11 @@ const EmployeeProfileSchema = new Schema<IEmployeeProfile>(
       default: 'bg-indigo-100 text-indigo-700',
     },
     dailyTargetHours: { type: Number, required: true, default: 8 },
+    monthlyOffDays: { type: Number, required: true, default: 4 },
     monthlyTargetHours: { type: Number, required: true, default: 176 },
     isActive: { type: Boolean, default: true },
     salary: { type: SalaryStructureSchema, default: () => ({}) },
+    kyc: { type: EmployeeKycSchema, default: () => ({}) },
   },
   { timestamps: true }
 );

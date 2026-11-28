@@ -13,6 +13,7 @@ import {
 } from '@/hooks/useLiveTicker';
 import { useOrg } from '@/components/layout/OrgContext';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
 import {
   EmployeeSalaryModal,
@@ -166,7 +167,7 @@ export default function PeoplePage() {
       </div>
 
       {isLoading ? (
-        <div className="h-64 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+        <PageShimmerSkeleton />
       ) : (
         <>
           {/* Desktop Table */}

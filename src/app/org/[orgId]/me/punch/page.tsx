@@ -17,6 +17,7 @@ import {
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { SourceBadge, StatusBadge } from '@/components/ui/BadgesAndModal';
+import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import {
   PunchOutReasonModal,
   type BreakReasonOption,
@@ -192,12 +193,7 @@ export default function MePunchPage() {
   });
 
   if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="h-56 bg-white border border-slate-200 rounded-2xl animate-pulse" />
-        <div className="h-44 bg-white border border-slate-200 rounded-2xl animate-pulse" />
-      </div>
-    );
+    return <PageShimmerSkeleton />;
   }
 
   if (isError || !data) {

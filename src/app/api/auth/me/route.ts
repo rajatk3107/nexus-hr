@@ -55,6 +55,8 @@ export async function GET(req: NextRequest) {
           dailyTargetHours: number;
           monthlyTargetHours: number;
           workingDaysPerMonth: number;
+          includeOvertime?: boolean;
+          overtimeMultiplier?: number;
         };
         const orgIdStr = org._id.toString();
         return {
@@ -74,6 +76,8 @@ export async function GET(req: NextRequest) {
             dailyTargetHours: org.dailyTargetHours,
             monthlyTargetHours: org.monthlyTargetHours,
             workingDaysPerMonth: org.workingDaysPerMonth,
+            includeOvertime: org.includeOvertime ?? false,
+            overtimeMultiplier: org.overtimeMultiplier ?? 1,
           },
         };
       });

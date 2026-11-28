@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -90,8 +91,15 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-lg space-y-5">
         <div className="flex flex-col items-center text-center">
-          <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-            N
+          <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-center p-2">
+            <Image
+              src="/nexus-hr.svg"
+              alt="NexusHR"
+              width={40}
+              height={40}
+              unoptimized
+              className="w-full h-full object-contain"
+            />
           </div>
           <h1 className="mt-3 text-xl font-bold text-slate-900 tracking-tight">
             Create Your Organization

@@ -103,9 +103,16 @@ export async function GET(
         avatarInitials: employee.avatarInitials,
         avatarColor: employee.avatarColor,
         dailyTargetHours: employee.dailyTargetHours,
+        monthlyOffDays: employee.monthlyOffDays ?? 4,
         monthlyTargetHours: employee.monthlyTargetHours,
         isActive: employee.isActive,
         salary: employee.salary,
+        kyc: employee.kyc || {
+          aadhaarNumber: '',
+          panNumber: '',
+          aadhaarCard: null,
+          panCard: null,
+        },
         computedSalary: computeSalary(employee.salary),
       },
       live,
@@ -167,9 +174,44 @@ export async function PATCH(
         employee.department = parsed.department.trim();
       if (parsed.dailyTargetHours !== undefined)
         employee.dailyTargetHours = parsed.dailyTargetHours;
+      if (parsed.monthlyOffDays !== undefined) {
+        employee.monthlyOffDays = parsed.monthlyOffDays;
+        if (parsed.monthlyTargetHours === undefined) {
+          employee.monthlyTargetHours = Math.max(
+            employee.dailyTargetHours,
+            Math.round((30 - parsed.monthlyOffDays) * employee.dailyTargetHours)
+          );
+        }
+      }
       if (parsed.monthlyTargetHours !== undefined)
         employee.monthlyTargetHours = parsed.monthlyTargetHours;
       if (parsed.isActive !== undefined) employee.isActive = parsed.isActive;
+      if (parsed.kyc !== undefined) {
+        employee.kyc = {
+          aadhaarNumber: parsed.kyc.aadhaarNumber ?? '',
+          panNumber: parsed.kyc.panNumber ?? '',
+          aadhaarCard: parsed.kyc.aadhaarCard
+            ? {
+                fileName: parsed.kyc.aadhaarCard.fileName,
+                mimeType: parsed.kyc.aadhaarCard.mimeType,
+                dataUrl: parsed.kyc.aadhaarCard.dataUrl,
+                uploadedAt: parsed.kyc.aadhaarCard.uploadedAt
+                  ? new Date(parsed.kyc.aadhaarCard.uploadedAt)
+                  : new Date(),
+              }
+            : null,
+          panCard: parsed.kyc.panCard
+            ? {
+                fileName: parsed.kyc.panCard.fileName,
+                mimeType: parsed.kyc.panCard.mimeType,
+                dataUrl: parsed.kyc.panCard.dataUrl,
+                uploadedAt: parsed.kyc.panCard.uploadedAt
+                  ? new Date(parsed.kyc.panCard.uploadedAt)
+                  : new Date(),
+              }
+            : null,
+        };
+      }
     }
 
     if (parsed.salary !== undefined) {
@@ -196,9 +238,16 @@ export async function PATCH(
         avatarInitials: employee.avatarInitials,
         avatarColor: employee.avatarColor,
         dailyTargetHours: employee.dailyTargetHours,
+        monthlyOffDays: employee.monthlyOffDays ?? 4,
         monthlyTargetHours: employee.monthlyTargetHours,
         isActive: employee.isActive,
         salary: employee.salary,
+        kyc: employee.kyc || {
+          aadhaarNumber: '',
+          panNumber: '',
+          aadhaarCard: null,
+          panCard: null,
+        },
         computedSalary: computeSalary(employee.salary),
       },
     });

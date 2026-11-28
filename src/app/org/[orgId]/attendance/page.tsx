@@ -13,6 +13,7 @@ import {
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
 import {
   EmployeeSalaryModal,
@@ -148,9 +149,9 @@ export default function AttendancePage() {
       {isLoading || !data ? (
         <div className="space-y-3">
           {[1, 2, 3].map((n) => (
-            <div
+            <ShimmerBlock
               key={n}
-              className="h-36 bg-white border border-slate-200 rounded-2xl animate-pulse"
+              className="h-36 bg-white border border-slate-200 rounded-2xl"
             />
           ))}
         </div>

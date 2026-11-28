@@ -22,6 +22,8 @@ export const updateOrgPolicySchema = z.object({
   dailyTargetHours: z.number().min(1).max(24).optional(),
   monthlyTargetHours: z.number().min(1).max(744).optional(),
   workingDaysPerMonth: z.number().min(1).max(31).optional(),
+  includeOvertime: z.boolean().optional(),
+  overtimeMultiplier: z.number().min(0.5).max(10).optional(),
 });
 
 export const addMemberSchema = z.object({

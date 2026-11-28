@@ -10,6 +10,7 @@ import {
   useLiveTicker,
 } from '@/hooks/useLiveTicker';
 import { useOrg } from '@/components/layout/OrgContext';
+import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import type { MeAttendanceResponse } from '../punch/page';
 
 export default function MeLogsPage() {
@@ -27,19 +28,7 @@ export default function MeLogsPage() {
   );
 
   if (isLoading || !data) {
-    return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[1, 2, 3, 4].map((n) => (
-            <div
-              key={n}
-              className="h-24 bg-white border border-slate-200 rounded-2xl animate-pulse"
-            />
-          ))}
-        </div>
-        <div className="h-56 bg-white border border-slate-200 rounded-2xl animate-pulse" />
-      </div>
-    );
+    return <PageShimmerSkeleton />;
   }
 
   const todayWorked = computeLiveWorkedSec(data.live.sessions, nowMs);

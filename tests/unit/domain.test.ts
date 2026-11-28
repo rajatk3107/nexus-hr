@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeSalary } from '@/lib/domain/salary';
+import {
+  computeMonthlySalaryEstimate,
+  computeSalary,
+  getDaysInMonth,
+  getPreviousMonthKey,
+} from '@/lib/domain/salary';
 import {
   calculateTotalUnavailableSec,
   calculateTotalWorkedSec,
@@ -63,6 +68,81 @@ describe('Salary Domain Calculations (computeSalary)', () => {
     expect(result.net).toBe(0);
     expect(result.effectiveTaxRate).toBe(0);
     expect(result.totalDeductionRate).toBe(0);
+  });
+
+  it('computes monthly prorated salary estimate from daily hours, working days, and worked hours', () => {
+    const base = computeSalary({
+      earnings: [{ id: 'e1', name: 'Base', amount: 104000 }],
+      deductions: [{ id: 'd1', name: 'Tax', mode: 'fixed', value: 4000 }],
+    });
+    // Nov 2026 has 30 days; 4 off days => 26 working days * 8h = 208 target hours
+    expect(getDaysInMonth('2026-11')).toBe(30);
+    expect(getPreviousMonthKey('2026-01')).toBe('2025-12');
+
+    const est = computeMonthlySalaryEstimate({
+      month: '2026-11',
+      baseSalary: base,
+      dailyTargetHours: 8,
+      monthlyOffDays: 4,
+      totalWorkedSec: 104 * 3600, // half of 208h
+    });
+
+    expect(est.totalWorkingDays).toBe(26);
+    expect(est.targetMonthHours).toBe(208);
+    expect(est.overtimeHours).toBe(0);
+    expect(est.hourlyRateGross).toBeCloseTo(500, 2);
+    expect(est.estimatedGross).toBeCloseTo(52000, 2);
+    expect(est.estimatedNet).toBeCloseTo(50000, 2);
+    expect(est.attendanceRatio).toBeCloseTo(0.5, 4);
+  });
+
+  it('tracks overtime hours and applies overtime multiplier only when enabled', () => {
+    const base = computeSalary({
+      earnings: [{ id: 'e1', name: 'Base', amount: 104000 }],
+      deductions: [{ id: 'd1', name: 'Tax', mode: 'fixed', value: 4000 }],
+    });
+
+    // 208 target hours, 228 worked hours => 20h overtime
+    const withoutOt = computeMonthlySalaryEstimate({
+      month: '2026-11',
+      baseSalary: base,
+      dailyTargetHours: 8,
+      monthlyOffDays: 4,
+      totalWorkedSec: 228 * 3600,
+      includeOvertime: false,
+      overtimeMultiplier: 1.5,
+    });
+
+    expect(withoutOt.regularHours).toBe(208);
+    expect(withoutOt.overtimeHours).toBe(20);
+    expect(withoutOt.overtimeGross).toBe(0);
+    expect(withoutOt.estimatedGross).toBeCloseTo(104000, 2);
+    expect(withoutOt.estimatedNet).toBeCloseTo(100000, 2);
+
+    const withSameRateOt = computeMonthlySalaryEstimate({
+      month: '2026-11',
+      baseSalary: base,
+      dailyTargetHours: 8,
+      monthlyOffDays: 4,
+      totalWorkedSec: 228 * 3600,
+      includeOvertime: true,
+      overtimeMultiplier: 1,
+    });
+    expect(withSameRateOt.overtimeGross).toBeCloseTo(20 * 500, 2);
+    expect(withSameRateOt.estimatedGross).toBeCloseTo(114000, 2);
+
+    const with15xOt = computeMonthlySalaryEstimate({
+      month: '2026-11',
+      baseSalary: base,
+      dailyTargetHours: 8,
+      monthlyOffDays: 4,
+      totalWorkedSec: 228 * 3600,
+      includeOvertime: true,
+      overtimeMultiplier: 1.5,
+    });
+    // 20h * 500 * 1.5 = 15,000 gross OT
+    expect(with15xOt.overtimeGross).toBeCloseTo(15000, 2);
+    expect(with15xOt.estimatedGross).toBeCloseTo(119000, 2);
   });
 });
 

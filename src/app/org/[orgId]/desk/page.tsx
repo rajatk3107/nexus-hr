@@ -9,6 +9,7 @@ import { useLiveTicker } from '@/hooks/useLiveTicker';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { ShimmerBlock } from '@/components/ui/Skeleton';
 import {
   PunchOutReasonModal,
   type BreakReasonOption,
@@ -299,7 +300,14 @@ export default function PunchDeskPage() {
       <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
         <div className="space-y-2.5">
           {isLoading ? (
-            <div className="h-60 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+            <div className="space-y-2.5">
+              {[1, 2, 3, 4].map((n) => (
+                <ShimmerBlock
+                  key={n}
+                  className="h-20 bg-white border border-slate-200 rounded-2xl"
+                />
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-400">
               No matching employees found.
