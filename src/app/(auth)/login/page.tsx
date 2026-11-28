@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { LogIn, ShieldCheck, Fingerprint, UserCheck, Wallet } from 'lucide-react';
@@ -170,16 +169,6 @@ export default function LoginPage() {
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
-
-          <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-500">
-            Setting up a new company?{' '}
-            <Link
-              href="/register"
-              className="font-semibold text-indigo-600 hover:underline"
-            >
-              Create Organization &amp; Account
-            </Link>
-          </div>
         </div>
 
         {/* Demo Quick-Fill Helper */}
