@@ -1,0 +1,330 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Calendar, Download } from 'lucide-react';
+import { apiFetch, downloadFile } from '@/lib/api-client';
+import { formatHM, getDateKeyInTimezone } from '@/lib/domain/attendance';
+import {
+  computeLiveBreakSec,
+  computeLiveWorkedSec,
+  useLiveTicker,
+} from '@/hooks/useLiveTicker';
+import { useOrg } from '@/components/layout/OrgContext';
+import { useToast } from '@/components/Providers';
+import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
+import {
+  EmployeeSalaryModal,
+  type EditableEmployee,
+} from '@/components/modals/EmployeeSalaryModal';
+import {
+  MissingPunchModal,
+  type MissingPunchTarget,
+} from '@/components/modals/MissingPunchModal';
+
+interface AttendanceRecord {
+  employeeId: string;
+  code: string;
+  name: string;
+  roleTitle: string;
+  department: string;
+  avatarInitials: string;
+  avatarColor: string;
+  dailyTargetHours: number;
+  monthlyTargetHours: number;
+  daysPresent: number;
+  daysAbsent: number;
+  monthWorkedSec: number;
+  monthBreakSec: number;
+  live: {
+    status: 'working' | 'break' | 'out';
+    workedTodaySec: number;
+    breakTodaySec: number;
+    lastBreakReason: string | null;
+    todayPunchCount: number;
+    sessions: Array<{
+      sessionId: string;
+      inAt: string;
+      outAt: string | null;
+      workedSec: number;
+      breakReason: string | null;
+      breakDurationSec: number;
+    }>;
+  };
+  missingDays: Array<{
+    dayId: string;
+    dateKey: string;
+    sessionId: string;
+    inAt: string | null;
+  }>;
+}
+
+export default function AttendancePage() {
+  const { org, membership } = useOrg();
+  const { showToast } = useToast();
+  const qc = useQueryClient();
+
+  const defaultMonth = getDateKeyInTimezone(org.timezone).slice(0, 7);
+  const [month, setMonth] = useState(defaultMonth);
+  const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
+  const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
+  const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [missingTarget, setMissingTarget] = useState<MissingPunchTarget | null>(
+    null
+  );
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['org', org.id, 'attendance', month],
+    queryFn: () =>
+      apiFetch<{ month: string; todayKey: string; records: AttendanceRecord[] }>(
+        `/api/orgs/${org.id}/attendance?month=${month}`
+      ),
+    refetchInterval: 12000,
+  });
+
+  const hasActive = Boolean(
+    data?.records.some(
+      (r) => r.live.status === 'working' || r.live.status === 'break'
+    )
+  );
+  const nowMs = useLiveTicker(hasActive);
+
+  const canResolveMissing =
+    membership.role === 'SUPER_ADMIN' || membership.role === 'HR_ADMIN';
+
+  async function handleExportCsv() {
+    try {
+      await downloadFile(
+        `/api/orgs/${org.id}/exports/attendance.csv?month=${month}`,
+        `attendance-${org.slug}-${month}.csv`
+      );
+      showToast(`Exported attendance CSV for ${month}`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to export CSV',
+        'error'
+      );
+    }
+  }
+
+  function refreshAll() {
+    qc.invalidateQueries({ queryKey: ['org', org.id] });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">
+            Monthly Hours &amp; Availability Tracker
+          </h2>
+          <p className="text-xs text-slate-500">
+            Comparing actual worked hours, unavailable/break hours, and shortfall
+            against {org.monthlyTargetHours}h monthly target.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100">
+            <Calendar className="w-3.5 h-3.5" />
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              aria-label="Select month"
+              className="bg-transparent focus:outline-none text-xs font-semibold text-indigo-700"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
+        </div>
+      </div>
+
+      {isLoading || !data ? (
+        <div className="space-y-3">
+          {[1, 2, 3].map((n) => (
+            <div
+              key={n}
+              className="h-36 bg-white border border-slate-200 rounded-2xl animate-pulse"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {data.records.map((rec) => {
+            const liveTodayWorked = computeLiveWorkedSec(
+              rec.live.sessions,
+              nowMs
+            );
+            const liveTodayBreak = computeLiveBreakSec(
+              rec.live.sessions,
+              nowMs
+            );
+            const isCurrentMonth = month === data.todayKey.slice(0, 7);
+            const deltaWorked = isCurrentMonth
+              ? liveTodayWorked - rec.live.workedTodaySec
+              : 0;
+            const deltaBreak = isCurrentMonth
+              ? liveTodayBreak - rec.live.breakTodaySec
+              : 0;
+
+            const monthWorkedHrs = (rec.monthWorkedSec + deltaWorked) / 3600;
+            const monthBreakHrs = (rec.monthBreakSec + deltaBreak) / 3600;
+            const diffHrs = monthWorkedHrs - rec.monthlyTargetHours;
+            const pct = Math.min(
+              100,
+              Math.round((monthWorkedHrs / rec.monthlyTargetHours) * 100)
+            );
+
+            return (
+              <div
+                key={rec.employeeId}
+                className="bg-white border border-slate-200 rounded-2xl p-4 hover:border-indigo-300 transition"
+              >
+                <div
+                  className="cursor-pointer"
+                  onClick={() => setDrawerEmpId(rec.employeeId)}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-full ${rec.avatarColor} text-xs font-bold flex items-center justify-center shrink-0`}
+                      >
+                        {rec.avatarInitials}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                          <span>{rec.name}</span>
+                          <StatusBadge
+                            status={rec.live.status}
+                            reason={rec.live.lastBreakReason}
+                          />
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {rec.daysPresent} days present · {rec.daysAbsent}{' '}
+                          absent/leave · {rec.live.todayPunchCount} punches today
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-left sm:text-right">
+                      <div className="text-sm font-bold text-slate-900">
+                        {monthWorkedHrs.toFixed(1)}h{' '}
+                        <span className="text-xs font-normal text-slate-400">
+                          / {rec.monthlyTargetHours}h
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[11px] font-semibold ${
+                          diffHrs >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                        }`}
+                      >
+                        {diffHrs >= 0
+                          ? `+${diffHrs.toFixed(1)}h ahead`
+                          : `${diffHrs.toFixed(1)}h remaining`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-600 rounded-full"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="bg-slate-50 rounded-lg px-2.5 py-1.5">
+                      <span className="text-slate-400 block">Today Worked</span>
+                      <span className="font-bold text-slate-800">
+                        {formatHM(liveTodayWorked)}
+                      </span>
+                    </div>
+                    <div className="bg-amber-50/70 rounded-lg px-2.5 py-1.5">
+                      <span className="text-amber-700 block">
+                        Monthly Unavail.
+                      </span>
+                      <span className="font-bold text-amber-800">
+                        {monthBreakHrs.toFixed(1)}h
+                      </span>
+                    </div>
+                    <div className="bg-indigo-50/70 rounded-lg px-2.5 py-1.5">
+                      <span className="text-indigo-700 block">
+                        Daily Target
+                      </span>
+                      <span className="font-bold text-indigo-800">
+                        {rec.dailyTargetHours}h / day
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {rec.missingDays.length > 0 && (
+                  <div className="mt-3 pt-3 border-t border-rose-100 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Missing Punch-Out on{' '}
+                      {rec.missingDays.map((m) => m.dateKey).join(', ')}
+                    </span>
+                    {canResolveMissing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const m = rec.missingDays[0];
+                          setMissingTarget({
+                            dayId: m.dayId,
+                            employeeName: rec.name,
+                            dateKey: m.dateKey,
+                            sessionId: m.sessionId,
+                            inAt: m.inAt,
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+                      >
+                        Resolve Missing Punch-Out
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <EmployeeOverviewDrawer
+        employeeId={drawerEmpId}
+        org={org}
+        userRole={membership.role}
+        onClose={() => setDrawerEmpId(null)}
+        onEditSalary={(emp) => {
+          setEditingEmp(emp);
+          setEmpModalOpen(true);
+        }}
+        onResolveMissing={(target) => setMissingTarget(target)}
+      />
+
+      <EmployeeSalaryModal
+        open={empModalOpen}
+        org={org}
+        userRole={membership.role}
+        employee={editingEmp}
+        onClose={() => setEmpModalOpen(false)}
+        onSaved={refreshAll}
+      />
+
+      <MissingPunchModal
+        open={Boolean(missingTarget)}
+        orgId={org.id}
+        timezone={org.timezone}
+        target={missingTarget}
+        onClose={() => setMissingTarget(null)}
+        onResolved={refreshAll}
+      />
+    </div>
+  );
+}

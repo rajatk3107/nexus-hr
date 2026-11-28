@@ -1,0 +1,2505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexusHR — Multi-Org HRMS & Attendance Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: var(--font-sans);
+      background-color: #0f172a;
+      color: #0f172a;
+      margin: 0;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Viewport Frame Wrapper */
+    #preview-stage {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      overflow: hidden;
+      background: #0f172a;
+      transition: padding 0.2s ease;
+    }
+    #preview-stage.framed {
+      padding: 16px 12px;
+      align-items: center;
+    }
+
+    /* App Shell + Explicit Layout Engine (.is-desktop, .is-tablet, .is-mobile) */
+    #app-shell {
+      width: 100%;
+      height: 100%;
+      background: #f8fafc;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+      transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease;
+    }
+    #app-shell.frame-tablet {
+      width: 768px;
+      max-width: 100%;
+      height: 100%;
+      border-radius: 20px;
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.55);
+      border: 6px solid #1e293b;
+    }
+    #app-shell.frame-mobile {
+      width: 393px;
+      max-width: 100%;
+      height: min(852px, 100%);
+      border-radius: 34px;
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.6);
+      border: 8px solid #1e293b;
+    }
+
+    /* Sidebar Rules */
+    #sidebar {
+      width: 260px;
+      flex-shrink: 0;
+      background: #ffffff;
+      border-right: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      z-index: 40;
+      transition: transform 0.22s ease;
+    }
+    #app-shell.is-tablet #sidebar,
+    #app-shell.is-mobile #sidebar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 280px;
+      transform: translateX(-100%);
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.18);
+    }
+    #app-shell.is-tablet #sidebar.drawer-open,
+    #app-shell.is-mobile #sidebar.drawer-open {
+      transform: translateX(0);
+    }
+
+    #drawer-backdrop {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 35;
+    }
+    #drawer-backdrop.open { display: block; }
+
+    /* Responsive Visibility Utilities driven by #app-shell classes */
+    .show-desktop { display: flex; }
+    .show-desktop-block { display: block; }
+    .show-mobile { display: none; }
+    .show-mobile-block { display: none; }
+
+    #app-shell.is-tablet .show-desktop,
+    #app-shell.is-mobile .show-desktop { display: none !important; }
+    #app-shell.is-mobile .show-desktop-block { display: none !important; }
+
+    #app-shell.is-tablet .show-mobile-menu,
+    #app-shell.is-mobile .show-mobile-menu { display: inline-flex !important; }
+    .show-mobile-menu { display: none; }
+
+    #app-shell.is-mobile .show-mobile { display: flex !important; }
+    #app-shell.is-mobile .show-mobile-block { display: block !important; }
+
+    /* Responsive Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    #app-shell.is-tablet .kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    #app-shell.is-mobile .kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .split-grid-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+    #app-shell.is-tablet .split-grid-main,
+    #app-shell.is-mobile .split-grid-main {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    #app-shell.is-mobile .two-col-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .three-col-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    #app-shell.is-tablet .three-col-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #app-shell.is-mobile .three-col-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    /* Main Content Padding & Mobile Bottom Nav Clearance */
+    #main-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 24px;
+    }
+    #app-shell.is-tablet #main-scroll { padding: 18px; }
+    #app-shell.is-mobile #main-scroll { padding: 14px 14px 96px 14px; }
+
+    /* Header Adjustments */
+    #top-header {
+      height: 64px;
+      padding: 0 24px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    #app-shell.is-mobile #top-header {
+      height: auto;
+      min-height: 58px;
+      padding: 10px 14px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Bottom Mobile Navigation */
+    #mobile-bottom-nav {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 68px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid #e2e8f0;
+      z-index: 30;
+      padding: 6px 6px 10px 6px;
+      justify-content: space-around;
+      align-items: center;
+    }
+    #app-shell.is-mobile #mobile-bottom-nav {
+      display: flex;
+    }
+
+    /* Slide-over Drawer & Modal sizing inside shell */
+    .shell-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 50;
+      display: none;
+      justify-content: flex-end;
+    }
+    .shell-overlay.open { display: flex; }
+
+    .drawer-panel {
+      width: min(560px, 100%);
+      height: 100%;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -12px 0 36px rgba(15, 23, 42, 0.16);
+      overflow: hidden;
+    }
+
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(2px);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.open { display: flex; }
+    #app-shell.is-mobile .modal-overlay {
+      padding: 0;
+      align-items: flex-end;
+    }
+    .modal-card {
+      width: min(760px, 100%);
+      max-height: 90%;
+      background: #ffffff;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+    }
+    #app-shell.is-mobile .modal-card {
+      width: 100%;
+      max-height: 92%;
+      border-radius: 20px 20px 0 0;
+    }
+
+    /* Compact stack helper for mobile flex rows */
+    .stack-on-mobile {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #app-shell.is-mobile .stack-on-mobile {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Pulse indicator */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .live-dot { animation: pulseDot 1.8s infinite; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Preview Inspector Bar -->
+  <div id="preview-bar" class="bg-slate-900 text-slate-200 px-4 py-2 border-b border-slate-800 flex items-center justify-between gap-3 flex-wrap shrink-0 text-xs">
+    <div class="flex items-center gap-2.5">
+      <span class="inline-flex items-center gap-1.5 font-semibold text-white tracking-tight">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+        NexusHR Prototype
+      </span>
+      <span class="text-slate-500 hidden sm:inline">|</span>
+      <span class="text-slate-400 hidden sm:inline">Multi-Org HRMS · Custom Salary &amp; Tax · Multi-Punch Tracking</span>
+    </div>
+
+    <div class="flex items-center gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
+      <button onclick="setViewportMode('desktop')" id="vp-desktop" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 bg-indigo-600 text-white">
+        <i data-lucide="monitor" class="w-3.5 h-3.5"></i><span>Desktop</span>
+      </button>
+      <button onclick="setViewportMode('tablet')" id="vp-tablet" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <i data-lucide="tablet" class="w-3.5 h-3.5"></i><span>Tablet 768px</span>
+      </button>
+      <button onclick="setViewportMode('mobile')" id="vp-mobile" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i><span>Mobile 393px</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Responsive Stage -->
+  <div id="preview-stage">
+    <div id="app-shell" class="is-desktop">
+      <!-- Mobile Drawer Backdrop -->
+      <div id="drawer-backdrop" onclick="toggleDrawer(false)"></div>
+
+      <!-- Sidebar / Mobile Drawer -->
+      <aside id="sidebar">
+        <!-- Brand -->
+        <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+              N
+            </div>
+            <div>
+              <div class="font-bold text-slate-900 text-sm leading-tight">NexusHR</div>
+              <div class="text-[11px] text-slate-400 leading-tight">Workforce OS</div>
+            </div>
+          </div>
+          <button onclick="toggleDrawer(false)" class="show-mobile-menu p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Organization Switcher -->
+        <div class="p-3.5 border-b border-slate-100">
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5 px-1">Organization</label>
+          <select id="org-select" onchange="switchOrg(this.value)" class="w-full text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </select>
+          <button onclick="openCreateOrgModal()" class="mt-2 w-full text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg py-1.5 px-2 flex items-center justify-center gap-1.5 transition border border-dashed border-indigo-200">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Create New Organization
+          </button>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav id="sidebar-nav" class="flex-1 overflow-y-auto p-3 space-y-1">
+        </nav>
+
+        <!-- Active Role Footer -->
+        <div id="sidebar-footer" class="p-3.5 border-t border-slate-100 bg-slate-50/70">
+        </div>
+      </aside>
+
+      <!-- Main Column -->
+      <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        <!-- Top Header -->
+        <header id="top-header">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button onclick="toggleDrawer(true)" class="show-mobile-menu p-2 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100">
+              <i data-lucide="menu" class="w-5 h-5"></i>
+            </button>
+            <div class="min-w-0">
+              <h1 id="page-title" class="text-base font-bold text-slate-900 truncate">Live Floor &amp; Overview</h1>
+              <p id="page-subtitle" class="text-xs text-slate-500 truncate"></p>
+            </div>
+          </div>
+
+          <!-- Dual Perspective Switcher -->
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+              <button onclick="switchRoleView('admin')" id="role-btn-admin" class="px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>Admin</span>
+              </button>
+              <button onclick="switchRoleView('employee')" id="role-btn-employee" class="px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="user-check" class="w-3.5 h-3.5"></i><span>Employee</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Scrollable Canvas -->
+        <main id="main-scroll"></main>
+
+        <!-- Mobile Bottom Navigation -->
+        <nav id="mobile-bottom-nav"></nav>
+      </div>
+
+      <!-- Employee Detail Overview Drawer -->
+      <div id="emp-drawer-overlay" class="shell-overlay" onclick="if(event.target===this) closeEmpDrawer()">
+        <div class="drawer-panel">
+          <div id="emp-drawer-content" class="flex flex-col h-full"></div>
+        </div>
+      </div>
+
+      <!-- Generic Modal Overlay (Add/Edit Employee + Salary Builder, Create Org, Add Admin, Punch Out Reason) -->
+      <div id="modal-overlay" class="modal-overlay" onclick="if(event.target===this) closeModal()">
+        <div class="modal-card" id="modal-content"></div>
+      </div>
+
+      <!-- Toast Notification -->
+      <div id="toast" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // DATA MODEL & INITIAL SEED STATE
+    // =========================================================================
+    const nowSec = () => Math.floor(Date.now() / 1000);
+
+    const state = {
+      viewportMode: 'desktop', // 'desktop' | 'tablet' | 'mobile'
+      roleView: 'admin',       // 'admin' | 'employee'
+      activeTab: 'dashboard',  // Admin: dashboard | people | attendance | payroll | orgs
+                               // Employee: emp-punch | emp-logs | emp-salary
+      activeOrgId: 'org-apex',
+      activeEmployeeId: 'emp-1',
+      searchQuery: '',
+      statusFilter: 'all',
+      deptFilter: 'all',
+      drawerEmpId: null,
+
+      orgs: [
+        {
+          id: 'org-apex',
+          name: 'Apex Tech Pvt Ltd',
+          location: 'Bengaluru, IN',
+          currency: 'INR',
+          symbol: '₹',
+          dailyTargetHours: 8,
+          monthlyTargetHours: 176,
+          workingDaysPerMonth: 22,
+          admins: [
+            { id: 'adm-1', name: 'Rohan Mehta', email: 'rohan@apextech.in', role: 'Super Admin', primary: true },
+            { id: 'adm-2', name: 'Sneha Nair', email: 'sneha.hr@apextech.in', role: 'HR Admin', primary: false },
+            { id: 'adm-3', name: 'Vikram Joshi', email: 'vikram.pay@apextech.in', role: 'Payroll Admin', primary: false }
+          ],
+          employees: [
+            {
+              id: 'emp-1',
+              code: 'APX-101',
+              name: 'Aarav Sharma',
+              role: 'Senior Backend Engineer',
+              department: 'Engineering',
+              email: 'aarav@apextech.in',
+              avatar: 'AS',
+              color: 'bg-indigo-100 text-indigo-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 176,
+              daysPresentMonth: 19,
+              daysAbsentMonth: 1,
+              priorMonthWorkedSec: 149 * 3600 + 20 * 60,
+              priorMonthBreakSec: 12 * 3600 + 40 * 60,
+              status: 'working', // 'working' | 'break' | 'out'
+              activeSessionStart: nowSec() - (2 * 3600 + 18 * 60),
+              lastBreakStart: null,
+              lastBreakReason: null,
+              todaySessions: [
+                { inLabel: '09:12 AM', outLabel: '01:05 PM', workedSec: 3 * 3600 + 53 * 60, breakReason: 'Lunch Break', breakDurationSec: 47 * 60 },
+                { inLabel: '01:52 PM', outLabel: null, workedSec: 0, breakReason: null, breakDurationSec: 0 }
+              ],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 2, workedHrs: 8.4, breakHrs: 0.8, status: 'Met Target' },
+                { date: 'Nov 25', punches: 3, workedHrs: 7.5, breakHrs: 1.2, status: 'Shortfall -0.5h' },
+                { date: 'Nov 24', punches: 2, workedHrs: 8.2, breakHrs: 0.6, status: 'Met Target' },
+                { date: 'Nov 21', punches: 2, workedHrs: 8.1, breakHrs: 0.7, status: 'Met Target' },
+                { date: 'Nov 20', punches: 0, workedHrs: 0, breakHrs: 0, status: 'Paid Leave' }
+              ],
+              salary: {
+                taxRegime: 'New Regime (FY 26-27)',
+                earnings: [
+                  { id: 'e1', name: 'Basic Salary', amount: 75000 },
+                  { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 30000 },
+                  { id: 'e3', name: 'Special Allowance', amount: 25000 },
+                  { id: 'e4', name: 'Internet & WFH Stipend', amount: 3500 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed', value: 1800 },
+                  { id: 'd2', name: 'Professional Tax', mode: 'fixed', value: 200 },
+                  { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent', value: 12.5 }
+                ]
+              }
+            },
+            {
+              id: 'emp-2',
+              code: 'APX-102',
+              name: 'Priya Kulkarni',
+              role: 'Product Designer',
+              department: 'Design',
+              email: 'priya@apextech.in',
+              avatar: 'PK',
+              color: 'bg-rose-100 text-rose-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 176,
+              daysPresentMonth: 20,
+              daysAbsentMonth: 0,
+              priorMonthWorkedSec: 158 * 3600 + 10 * 60,
+              priorMonthBreakSec: 10 * 3600 + 15 * 60,
+              status: 'break',
+              activeSessionStart: null,
+              lastBreakStart: nowSec() - (22 * 60),
+              lastBreakReason: 'Lunch Break',
+              todaySessions: [
+                { inLabel: '09:30 AM', outLabel: '01:15 PM', workedSec: 3 * 3600 + 45 * 60, breakReason: 'Lunch Break', breakDurationSec: 22 * 60 }
+              ],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 2, workedHrs: 8.6, breakHrs: 0.5, status: 'Met Target' },
+                { date: 'Nov 25', punches: 2, workedHrs: 8.1, breakHrs: 0.7, status: 'Met Target' },
+                { date: 'Nov 24', punches: 3, workedHrs: 7.9, breakHrs: 0.9, status: 'Shortfall -0.1h' },
+                { date: 'Nov 21', punches: 2, workedHrs: 8.3, breakHrs: 0.6, status: 'Met Target' }
+              ],
+              salary: {
+                taxRegime: 'New Regime (FY 26-27)',
+                earnings: [
+                  { id: 'e1', name: 'Basic Salary', amount: 62000 },
+                  { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 24800 },
+                  { id: 'e3', name: 'Design Tools Allowance', amount: 6000 },
+                  { id: 'e4', name: 'Special Allowance', amount: 17200 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed', value: 1800 },
+                  { id: 'd2', name: 'Professional Tax', mode: 'fixed', value: 200 },
+                  { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent', value: 9.0 }
+                ]
+              }
+            },
+            {
+              id: 'emp-3',
+              code: 'APX-103',
+              name: 'Kabir Verma',
+              role: 'DevOps Lead',
+              department: 'Engineering',
+              email: 'kabir@apextech.in',
+              avatar: 'KV',
+              color: 'bg-emerald-100 text-emerald-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 176,
+              daysPresentMonth: 18,
+              daysAbsentMonth: 2,
+              priorMonthWorkedSec: 141 * 3600 + 45 * 60,
+              priorMonthBreakSec: 14 * 3600 + 20 * 60,
+              status: 'working',
+              activeSessionStart: nowSec() - (1 * 3600 + 42 * 60),
+              lastBreakStart: null,
+              lastBreakReason: null,
+              todaySessions: [
+                { inLabel: '08:50 AM', outLabel: '11:20 AM', workedSec: 2 * 3600 + 30 * 60, breakReason: 'Quick Break', breakDurationSec: 20 * 60 },
+                { inLabel: '11:40 AM', outLabel: '01:30 PM', workedSec: 1 * 3600 + 50 * 60, breakReason: 'Lunch Break', breakDurationSec: 45 * 60 },
+                { inLabel: '02:15 PM', outLabel: null, workedSec: 0, breakReason: null, breakDurationSec: 0 }
+              ],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 3, workedHrs: 8.5, breakHrs: 1.0, status: 'Met Target' },
+                { date: 'Nov 25', punches: 2, workedHrs: 7.2, breakHrs: 1.3, status: 'Shortfall -0.8h' },
+                { date: 'Nov 24', punches: 2, workedHrs: 8.8, breakHrs: 0.5, status: 'Overtime +0.8h' }
+              ],
+              salary: {
+                taxRegime: 'Old Regime (80C + HRA)',
+                earnings: [
+                  { id: 'e1', name: 'Basic Salary', amount: 85000 },
+                  { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 34000 },
+                  { id: 'e3', name: 'On-Call Shift Allowance', amount: 12000 },
+                  { id: 'e4', name: 'Special Allowance', amount: 24000 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed', value: 1800 },
+                  { id: 'd2', name: 'Professional Tax', mode: 'fixed', value: 200 },
+                  { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent', value: 15.0 }
+                ]
+              }
+            },
+            {
+              id: 'emp-4',
+              code: 'APX-104',
+              name: 'Meera Iyer',
+              role: 'Growth & Ops Analyst',
+              department: 'Operations',
+              email: 'meera@apextech.in',
+              avatar: 'MI',
+              color: 'bg-amber-100 text-amber-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 176,
+              daysPresentMonth: 19,
+              daysAbsentMonth: 1,
+              priorMonthWorkedSec: 147 * 3600,
+              priorMonthBreakSec: 11 * 3600 + 10 * 60,
+              status: 'out',
+              activeSessionStart: null,
+              lastBreakStart: null,
+              lastBreakReason: null,
+              todaySessions: [],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 2, workedHrs: 8.0, breakHrs: 0.7, status: 'Met Target' },
+                { date: 'Nov 25', punches: 2, workedHrs: 8.1, breakHrs: 0.6, status: 'Met Target' },
+                { date: 'Nov 24', punches: 2, workedHrs: 7.8, breakHrs: 0.8, status: 'Shortfall -0.2h' }
+              ],
+              salary: {
+                taxRegime: 'New Regime (FY 26-27)',
+                earnings: [
+                  { id: 'e1', name: 'Basic Salary', amount: 48000 },
+                  { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 19200 },
+                  { id: 'e3', name: 'Special Allowance', amount: 14800 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed', value: 1800 },
+                  { id: 'd2', name: 'Professional Tax', mode: 'fixed', value: 200 },
+                  { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent', value: 5.5 }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          id: 'org-veloce',
+          name: 'Veloce Cloud Inc',
+          location: 'Austin, US',
+          currency: 'USD',
+          symbol: '$',
+          dailyTargetHours: 8,
+          monthlyTargetHours: 168,
+          workingDaysPerMonth: 21,
+          admins: [
+            { id: 'adm-v1', name: 'Elena Vance', email: 'elena@velocecloud.io', role: 'Super Admin', primary: true },
+            { id: 'adm-v2', name: 'Marcus Cole', email: 'marcus@velocecloud.io', role: 'Payroll Admin', primary: false }
+          ],
+          employees: [
+            {
+              id: 'emp-v1',
+              code: 'VLC-201',
+              name: 'Liam Carter',
+              role: 'Staff Systems Engineer',
+              department: 'Engineering',
+              email: 'liam@velocecloud.io',
+              avatar: 'LC',
+              color: 'bg-sky-100 text-sky-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 168,
+              daysPresentMonth: 18,
+              daysAbsentMonth: 0,
+              priorMonthWorkedSec: 142 * 3600 + 30 * 60,
+              priorMonthBreakSec: 9 * 3600 + 15 * 60,
+              status: 'working',
+              activeSessionStart: nowSec() - (3 * 3600 + 12 * 60),
+              lastBreakStart: null,
+              lastBreakReason: null,
+              todaySessions: [
+                { inLabel: '08:30 AM', outLabel: '12:00 PM', workedSec: 3 * 3600 + 30 * 60, breakReason: 'Lunch Break', breakDurationSec: 35 * 60 },
+                { inLabel: '12:35 PM', outLabel: null, workedSec: 0, breakReason: null, breakDurationSec: 0 }
+              ],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 2, workedHrs: 8.3, breakHrs: 0.6, status: 'Met Target' },
+                { date: 'Nov 25', punches: 2, workedHrs: 8.0, breakHrs: 0.5, status: 'Met Target' }
+              ],
+              salary: {
+                taxRegime: 'Federal Standard + TX',
+                earnings: [
+                  { id: 'e1', name: 'Base Monthly Salary', amount: 11500 },
+                  { id: 'e2', name: 'Remote Office Stipend', amount: 400 },
+                  { id: 'e3', name: 'Performance Bonus', amount: 1100 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'Federal Income Tax', mode: 'percent', value: 22 },
+                  { id: 'd2', name: 'Social Security & Medicare (FICA)', mode: 'percent', value: 7.65 },
+                  { id: 'd3', name: '401(k) Contribution', mode: 'fixed', value: 650 },
+                  { id: 'd4', name: 'Health Insurance', mode: 'fixed', value: 240 }
+                ]
+              }
+            },
+            {
+              id: 'emp-v2',
+              code: 'VLC-202',
+              name: 'Sofia Reyes',
+              role: 'Customer Success Lead',
+              department: 'Operations',
+              email: 'sofia@velocecloud.io',
+              avatar: 'SR',
+              color: 'bg-purple-100 text-purple-700',
+              dailyTargetHours: 8,
+              monthlyTargetHours: 168,
+              daysPresentMonth: 17,
+              daysAbsentMonth: 1,
+              priorMonthWorkedSec: 134 * 3600,
+              priorMonthBreakSec: 10 * 3600 + 45 * 60,
+              status: 'break',
+              activeSessionStart: null,
+              lastBreakStart: nowSec() - (14 * 60),
+              lastBreakReason: 'Stepping Out',
+              todaySessions: [
+                { inLabel: '09:00 AM', outLabel: '11:45 AM', workedSec: 2 * 3600 + 45 * 60, breakReason: 'Stepping Out', breakDurationSec: 14 * 60 }
+              ],
+              dailyLogs: [
+                { date: 'Nov 26', punches: 2, workedHrs: 7.8, breakHrs: 0.9, status: 'Shortfall -0.2h' },
+                { date: 'Nov 25', punches: 2, workedHrs: 8.2, breakHrs: 0.6, status: 'Met Target' }
+              ],
+              salary: {
+                taxRegime: 'Federal Standard + TX',
+                earnings: [
+                  { id: 'e1', name: 'Base Monthly Salary', amount: 8200 },
+                  { id: 'e2', name: 'Remote Office Stipend', amount: 300 }
+                ],
+                deductions: [
+                  { id: 'd1', name: 'Federal Income Tax', mode: 'percent', value: 18 },
+                  { id: 'd2', name: 'Social Security & Medicare (FICA)', mode: 'percent', value: 7.65 },
+                  { id: 'd3', name: 'Health Insurance', mode: 'fixed', value: 240 }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // HELPERS: ORG, EMPLOYEE, TIME, SALARY CALCULATIONS
+    // =========================================================================
+    const getOrg = () => state.orgs.find(o => o.id === state.activeOrgId) || state.orgs[0];
+    const getActiveEmp = () => {
+      const org = getOrg();
+      return org.employees.find(e => e.id === state.activeEmployeeId) || org.employees[0];
+    };
+
+    function formatMoney(amount, org = getOrg()) {
+      const locale = org.currency === 'INR' ? 'en-IN' : 'en-US';
+      return `${org.symbol}${Math.round(amount).toLocaleString(locale)}`;
+    }
+
+    function computeSalary(salary) {
+      const gross = (salary.earnings || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+      let totalDeductions = 0;
+      let totalTaxOnly = 0;
+      const computedDeductions = (salary.deductions || []).map(d => {
+        const amt = d.mode === 'percent' ? (gross * (Number(d.value) || 0)) / 100 : (Number(d.value) || 0);
+        totalDeductions += amt;
+        if (/tax|tds|fica|cess/i.test(d.name)) totalTaxOnly += amt;
+        return { ...d, computedAmount: amt };
+      });
+      const net = Math.max(0, gross - totalDeductions);
+      const effectiveTaxRate = gross > 0 ? ((totalTaxOnly / gross) * 100) : 0;
+      const totalDeductionRate = gross > 0 ? ((totalDeductions / gross) * 100) : 0;
+      return {
+        gross,
+        totalDeductions,
+        totalTaxOnly,
+        net,
+        annualCTC: gross * 12,
+        effectiveTaxRate,
+        totalDeductionRate,
+        computedDeductions
+      };
+    }
+
+    function getEmpTodayWorkedSec(emp) {
+      let total = 0;
+      for (const s of emp.todaySessions) {
+        if (s.outLabel) total += s.workedSec;
+      }
+      if (emp.status === 'working' && emp.activeSessionStart) {
+        total += Math.max(0, nowSec() - emp.activeSessionStart);
+      }
+      return total;
+    }
+
+    function getEmpTodayBreakSec(emp) {
+      let total = 0;
+      for (const s of emp.todaySessions) {
+        if (s.outLabel && s.breakReason !== 'End of Shift') {
+          total += s.breakDurationSec || 0;
+        }
+      }
+      if (emp.status === 'break' && emp.lastBreakStart) {
+        // Replace the static seed duration on the last session with live elapsed break
+        const last = emp.todaySessions[emp.todaySessions.length - 1];
+        const staticSaved = last ? (last.breakDurationSec || 0) : 0;
+        total = total - staticSaved + Math.max(0, nowSec() - emp.lastBreakStart);
+      }
+      return total;
+    }
+
+    function fmtHMS(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function fmtHM(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      return `${h}h ${String(m).padStart(2, '0')}m`;
+    }
+
+    function formatClockTime(date = new Date()) {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+
+    function statusBadge(status, reason) {
+      if (status === 'working') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span>Working</span>`;
+      }
+      if (status === 'break') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>${reason || 'On Break'}</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Clocked Out</span>`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+
+    // =========================================================================
+    // VIEWPORT & LAYOUT ENGINE
+    // =========================================================================
+    function setViewportMode(mode, fromResize = false) {
+      state.viewportMode = mode;
+      const stage = document.getElementById('preview-stage');
+      const shell = document.getElementById('app-shell');
+
+      shell.classList.remove('is-desktop', 'is-tablet', 'is-mobile', 'frame-tablet', 'frame-mobile');
+      stage.classList.remove('framed');
+
+      if (mode === 'mobile') {
+        shell.classList.add('is-mobile');
+        if (!fromResize && window.innerWidth > 480) {
+          stage.classList.add('framed');
+          shell.classList.add('frame-mobile');
+        }
+      } else if (mode === 'tablet') {
+        shell.classList.add('is-tablet');
+        if (!fromResize && window.innerWidth > 860) {
+          stage.classList.add('framed');
+          shell.classList.add('frame-tablet');
+        }
+      } else {
+        shell.classList.add('is-desktop');
+      }
+
+      document.querySelectorAll('.vp-btn').forEach(b => {
+        b.classList.remove('bg-indigo-600', 'text-white');
+        b.classList.add('text-slate-300');
+      });
+      const activeBtn = document.getElementById(`vp-${mode}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-indigo-600', 'text-white');
+        activeBtn.classList.remove('text-slate-300');
+      }
+      toggleDrawer(false);
+    }
+
+    function syncRealViewport() {
+      const w = window.innerWidth;
+      if (w < 640) {
+        setViewportMode('mobile', true);
+      } else if (w < 1024) {
+        setViewportMode('tablet', true);
+      }
+    }
+
+    function toggleDrawer(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('drawer-backdrop');
+      if (open) {
+        sb.classList.add('drawer-open');
+        bd.classList.add('open');
+      } else {
+        sb.classList.remove('drawer-open');
+        bd.classList.remove('open');
+      }
+    }
+
+    // =========================================================================
+    // NAVIGATION & ROLE SWITCHING
+    // =========================================================================
+    function switchOrg(orgId) {
+      state.activeOrgId = orgId;
+      const org = getOrg();
+      state.activeEmployeeId = org.employees[0] ? org.employees[0].id : null;
+      state.searchQuery = '';
+      state.statusFilter = 'all';
+      state.deptFilter = 'all';
+      closeEmpDrawer();
+      renderAll();
+      showToast(`Switched workspace to ${org.name}`);
+    }
+
+    function switchRoleView(role) {
+      state.roleView = role;
+      state.activeTab = role === 'admin' ? 'dashboard' : 'emp-punch';
+      closeEmpDrawer();
+      renderAll();
+    }
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      toggleDrawer(false);
+      renderAll();
+    }
+
+    function selectActiveEmployee(empId) {
+      state.activeEmployeeId = empId;
+      renderAll();
+    }
+
+    // =========================================================================
+    // RENDER: SIDEBAR, HEADER, BOTTOM NAV
+    // =========================================================================
+    function renderChrome() {
+      const org = getOrg();
+      const orgSelect = document.getElementById('org-select');
+      orgSelect.innerHTML = state.orgs.map(o =>
+        `<option value="${o.id}" ${o.id === org.id ? 'selected' : ''}>${o.name} (${o.currency})</option>`
+      ).join('');
+
+      // Role buttons
+      const btnAdmin = document.getElementById('role-btn-admin');
+      const btnEmp = document.getElementById('role-btn-employee');
+      if (state.roleView === 'admin') {
+        btnAdmin.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-white text-indigo-700 shadow-sm';
+        btnEmp.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-500 hover:text-slate-800';
+      } else {
+        btnEmp.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 bg-white text-indigo-700 shadow-sm';
+        btnAdmin.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1.5 text-slate-500 hover:text-slate-800';
+      }
+
+      // Navigation definitions
+      const adminNav = [
+        { id: 'dashboard', label: 'Live Floor', short: 'Home', icon: 'activity' },
+        { id: 'people', label: 'Employees', short: 'People', icon: 'users' },
+        { id: 'attendance', label: 'Attendance', short: 'Hours', icon: 'clock' },
+        { id: 'payroll', label: 'Salary & Tax', short: 'Payroll', icon: 'wallet' },
+        { id: 'orgs', label: 'Orgs & Admins', short: 'Orgs', icon: 'building-2' }
+      ];
+      const empNav = [
+        { id: 'emp-punch', label: 'Punch In / Out', short: 'Punch', icon: 'fingerprint' },
+        { id: 'emp-logs', label: 'My Hours & Logs', short: 'Hours', icon: 'calendar-clock' },
+        { id: 'emp-salary', label: 'My Salary & Tax', short: 'Salary', icon: 'receipt' }
+      ];
+
+      const items = state.roleView === 'admin' ? adminNav : empNav;
+
+      document.getElementById('sidebar-nav').innerHTML = items.map(item => {
+        const active = state.activeTab === item.id;
+        return `
+          <button onclick="setTab('${item.id}')" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+            active ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }">
+            <i data-lucide="${item.icon}" class="w-4 h-4 ${active ? 'text-indigo-600' : 'text-slate-400'}"></i>
+            <span>${item.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('mobile-bottom-nav').innerHTML = items.map(item => {
+        const active = state.activeTab === item.id;
+        return `
+          <button onclick="setTab('${item.id}')" class="flex-1 flex flex-col items-center justify-center gap-1 py-1 rounded-lg transition ${
+            active ? 'text-indigo-600 font-semibold' : 'text-slate-400'
+          }">
+            <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+            <span class="text-[10px] leading-none">${item.short}</span>
+          </button>
+        `;
+      }).join('');
+
+      // Sidebar Footer
+      const primaryAdmin = org.admins.find(a => a.primary) || org.admins[0];
+      const activeEmp = getActiveEmp();
+      document.getElementById('sidebar-footer').innerHTML = state.roleView === 'admin'
+        ? `
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
+              ${primaryAdmin ? primaryAdmin.name.split(' ').map(w=>w[0]).join('').slice(0,2) : 'AD'}
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-900 truncate">${primaryAdmin ? primaryAdmin.name : 'Admin'}</div>
+              <div class="text-[11px] text-slate-500 truncate">${primaryAdmin ? primaryAdmin.role : 'Super Admin'} · ${org.admins.length} Admins</div>
+            </div>
+          </div>
+        `
+        : `
+          <div class="space-y-1.5">
+            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Acting As Employee</label>
+            <select onchange="selectActiveEmployee(this.value)" class="w-full text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+              ${org.employees.map(e => `<option value="${e.id}" ${activeEmp && e.id === activeEmp.id ? 'selected' : ''}>${e.name}</option>`).join('')}
+            </select>
+          </div>
+        `;
+
+      // Page Header Titles
+      const meta = {
+        dashboard: { t: 'Live Floor & Overview', s: `${org.name} · Target ${org.dailyTargetHours}h/day (${org.monthlyTargetHours}h/mo)` },
+        people: { t: 'Employee Directory', s: `${org.employees.length} active employees in ${org.name}` },
+        attendance: { t: 'Attendance & Availability', s: `Worked vs Target & Unavailable/Break hours` },
+        payroll: { t: 'Salary Structures & Taxation', s: `Custom earnings, tax regimes & monthly net payout (${org.currency})` },
+        orgs: { t: 'Organizations & Admins', s: `${state.orgs.length} workspaces · Manage admins & hour policies` },
+        'emp-punch': { t: 'Employee Punch Portal', s: activeEmp ? `${activeEmp.name} · ${activeEmp.role}` : org.name },
+        'emp-logs': { t: 'My Hours & Availability', s: activeEmp ? `Monthly target ${activeEmp.monthlyTargetHours}h · Daily ${activeEmp.dailyTargetHours}h` : '' },
+        'emp-salary': { t: 'My Salary & Tax Breakdown', s: activeEmp ? `${activeEmp.salary.taxRegime} · ${org.currency}` : '' }
+      };
+      const cur = meta[state.activeTab] || meta.dashboard;
+      document.getElementById('page-title').textContent = cur.t;
+      document.getElementById('page-subtitle').textContent = cur.s;
+    }
+
+    // =========================================================================
+    // RENDER: ADMIN SCREENS
+    // =========================================================================
+    function renderAdminDashboard() {
+      const org = getOrg();
+      const emps = org.employees;
+      const workingCount = emps.filter(e => e.status === 'working').length;
+      const breakCount = emps.filter(e => e.status === 'break').length;
+      const outCount = emps.filter(e => e.status === 'out').length;
+
+      const totalWorkedTodaySec = emps.reduce((a, e) => a + getEmpTodayWorkedSec(e), 0);
+      const avgWorkedHrs = emps.length ? (totalWorkedTodaySec / 3600 / emps.length) : 0;
+      const totalUnavailableSec = emps.reduce((a, e) => a + getEmpTodayBreakSec(e), 0);
+
+      const weeklyBars = [
+        { day: 'Mon', present: 94, unavailable: 9 },
+        { day: 'Tue', present: 96, unavailable: 8 },
+        { day: 'Wed', present: 90, unavailable: 11 },
+        { day: 'Thu', present: 95, unavailable: 7 },
+        { day: 'Fri', present: emps.length ? Math.round(((workingCount + breakCount) / emps.length) * 100) : 0, unavailable: 10, today: true }
+      ];
+
+      return `
+        <div class="space-y-5">
+          <!-- Top Action Banner -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 stack-on-mobile">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                <i data-lucide="radio" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="text-sm font-bold text-slate-900">${workingCount} of ${emps.length} employees working right now</div>
+                <div class="text-xs text-slate-500">${breakCount} on break / stepped out · ${outCount} not clocked in · Total unavailable today: ${fmtHM(totalUnavailableSec)}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openEmployeeModal()" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Employee
+              </button>
+              <button onclick="switchRoleView('employee')" class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="fingerprint" class="w-3.5 h-3.5"></i> Test Punch
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="kpi-grid">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>Working Now</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 live-dot"></span>
+              </div>
+              <div class="mt-2 text-2xl font-bold text-slate-900">${workingCount}</div>
+              <div class="mt-1 text-[11px] text-emerald-600 font-medium">${emps.length ? Math.round((workingCount/emps.length)*100) : 0}% active on floor</div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>On Break / Away</span>
+                <i data-lucide="coffee" class="w-4 h-4 text-amber-500"></i>
+              </div>
+              <div class="mt-2 text-2xl font-bold text-slate-900">${breakCount}</div>
+              <div class="mt-1 text-[11px] text-amber-600 font-medium">${fmtHM(totalUnavailableSec)} unavailable</div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>Not Clocked In</span>
+                <i data-lucide="user-x" class="w-4 h-4 text-slate-400"></i>
+              </div>
+              <div class="mt-2 text-2xl font-bold text-slate-900">${outCount}</div>
+              <div class="mt-1 text-[11px] text-slate-500 font-medium">Out of ${emps.length} staff</div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>Avg Worked Today</span>
+                <i data-lucide="clock-4" class="w-4 h-4 text-indigo-500"></i>
+              </div>
+              <div class="mt-2 text-2xl font-bold text-slate-900">${avgWorkedHrs.toFixed(1)}h</div>
+              <div class="mt-1 text-[11px] text-indigo-600 font-medium">Target: ${org.dailyTargetHours}h / day</div>
+            </div>
+          </div>
+
+          <!-- Split Grid: Live Floor Status + Weekly Attendance Chart -->
+          <div class="split-grid-main">
+            <!-- Live Floor List -->
+            <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+              <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">Live Employee Floor</h2>
+                  <p class="text-[11px] text-slate-500">Tap any employee for full monthly hours, breaks &amp; punch timeline</p>
+                </div>
+                <button onclick="setTab('people')" class="text-xs font-semibold text-indigo-600 hover:underline">View All</button>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${emps.map(emp => {
+                  const workedSec = getEmpTodayWorkedSec(emp);
+                  const breakSec = getEmpTodayBreakSec(emp);
+                  const targetSec = emp.dailyTargetHours * 3600;
+                  const pct = Math.min(100, Math.round((workedSec / targetSec) * 100));
+                  return `
+                    <div onclick="openEmpDrawer('${emp.id}')" class="p-3.5 hover:bg-slate-50 cursor-pointer transition">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div class="w-9 h-9 rounded-full ${emp.color} text-xs font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+                          <div class="min-w-0">
+                            <div class="text-sm font-semibold text-slate-900 truncate">${emp.name}</div>
+                            <div class="text-[11px] text-slate-500 truncate">${emp.role} · ${emp.todaySessions.length} punch${emp.todaySessions.length === 1 ? '' : 'es'}</div>
+                          </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          ${statusBadge(emp.status, emp.lastBreakReason)}
+                          <div class="text-xs font-mono font-semibold text-slate-800 mt-1" data-live-worked="${emp.id}">${fmtHMS(workedSec)}</div>
+                        </div>
+                      </div>
+                      <div class="mt-2.5 flex items-center gap-3">
+                        <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div class="h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width:${pct}%"></div>
+                        </div>
+                        <span class="text-[11px] text-slate-500 shrink-0">${pct}% of ${emp.dailyTargetHours}h · <span class="text-amber-600">${fmtHM(breakSec)} away</span></span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Weekly Attendance & Policy Card -->
+            <div class="space-y-4">
+              <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 class="text-sm font-bold text-slate-900">Weekly Attendance</h2>
+                    <p class="text-[11px] text-slate-500">Present rate vs unavailable hours</p>
+                  </div>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">This Week</span>
+                </div>
+                <div class="flex items-end justify-between gap-2.5 h-36 pt-2">
+                  ${weeklyBars.map(b => `
+                    <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                      <span class="text-[10px] font-semibold text-slate-600">${b.present}%</span>
+                      <div class="w-full max-w-[34px] bg-slate-100 rounded-t-lg overflow-hidden flex flex-col justify-end h-24">
+                        <div class="w-full bg-amber-300" style="height:${b.unavailable}%"></div>
+                        <div class="w-full ${b.today ? 'bg-indigo-600' : 'bg-indigo-400'}" style="height:${Math.max(10, b.present - b.unavailable)}%"></div>
+                      </div>
+                      <span class="text-[11px] ${b.today ? 'font-bold text-indigo-600' : 'text-slate-500'}">${b.day}</span>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>Worked Hours</span>
+                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-300"></span>Unavailable / Breaks</span>
+                </div>
+              </div>
+
+              <!-- Quick Org Payroll Snapshot -->
+              <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <h3 class="text-sm font-bold text-slate-900">Monthly Payroll Snapshot</h3>
+                  <button onclick="setTab('payroll')" class="text-xs font-semibold text-indigo-600 hover:underline">Manage</button>
+                </div>
+                ${(() => {
+                  const totals = emps.reduce((acc, e) => {
+                    const c = computeSalary(e.salary);
+                    acc.gross += c.gross; acc.net += c.net; acc.tax += c.totalTaxOnly;
+                    return acc;
+                  }, { gross: 0, net: 0, tax: 0 });
+                  return `
+                    <div class="grid grid-cols-2 gap-2.5 mt-3">
+                      <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div class="text-[11px] text-slate-500">Gross Payroll</div>
+                        <div class="text-sm font-bold text-slate-900 mt-0.5">${formatMoney(totals.gross)}</div>
+                      </div>
+                      <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                        <div class="text-[11px] text-emerald-700">Net Disbursement</div>
+                        <div class="text-sm font-bold text-emerald-800 mt-0.5">${formatMoney(totals.net)}</div>
+                      </div>
+                    </div>
+                    <div class="mt-2.5 text-[11px] text-slate-500 flex justify-between px-1">
+                      <span>Est. Monthly Tax Withheld</span>
+                      <span class="font-semibold text-slate-700">${formatMoney(totals.tax)}</span>
+                    </div>
+                  `;
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPeopleScreen() {
+      const org = getOrg();
+      const depts = ['all', ...new Set(org.employees.map(e => e.department))];
+      const filtered = org.employees.filter(e => {
+        const q = state.searchQuery.toLowerCase();
+        const matchQ = !q || e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q) || e.code.toLowerCase().includes(q);
+        const matchS = state.statusFilter === 'all' || e.status === state.statusFilter;
+        const matchD = state.deptFilter === 'all' || e.department === state.deptFilter;
+        return matchQ && matchS && matchD;
+      });
+
+      return `
+        <div class="space-y-4">
+          <!-- Controls -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-3.5 stack-on-mobile">
+            <div class="flex flex-wrap items-center gap-2 flex-1">
+              <div class="relative flex-1 min-w-[180px]">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" value="${state.searchQuery}" oninput="state.searchQuery=this.value; renderMain()" placeholder="Search name, role, ID..." class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <select onchange="state.statusFilter=this.value; renderMain()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700">
+                <option value="all" ${state.statusFilter==='all'?'selected':''}>All Status</option>
+                <option value="working" ${state.statusFilter==='working'?'selected':''}>Working Now</option>
+                <option value="break" ${state.statusFilter==='break'?'selected':''}>On Break</option>
+                <option value="out" ${state.statusFilter==='out'?'selected':''}>Clocked Out</option>
+              </select>
+              <select onchange="state.deptFilter=this.value; renderMain()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700">
+                ${depts.map(d => `<option value="${d}" ${state.deptFilter===d?'selected':''}>${d==='all'?'All Depts':d}</option>`).join('')}
+              </select>
+            </div>
+            <button onclick="openEmployeeModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Employee
+            </button>
+          </div>
+
+          <!-- Desktop Table -->
+          <div class="show-desktop-block bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <th class="py-3 px-4">Employee</th>
+                  <th class="py-3 px-4">Live Status</th>
+                  <th class="py-3 px-4">Today / Month</th>
+                  <th class="py-3 px-4">Gross / Net Salary</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs">
+                ${filtered.map(emp => {
+                  const sal = computeSalary(emp.salary);
+                  const workedToday = getEmpTodayWorkedSec(emp);
+                  const monthWorkedHrs = ((emp.priorMonthWorkedSec + workedToday) / 3600).toFixed(1);
+                  return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                      <td class="py-3 px-4 cursor-pointer" onclick="openEmpDrawer('${emp.id}')">
+                        <div class="flex items-center gap-3">
+                          <div class="w-9 h-9 rounded-full ${emp.color} font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+                          <div>
+                            <div class="font-semibold text-slate-900">${emp.name}</div>
+                            <div class="text-[11px] text-slate-500">${emp.role} · ${emp.code}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="py-3 px-4">${statusBadge(emp.status, emp.lastBreakReason)}</td>
+                      <td class="py-3 px-4">
+                        <div class="font-semibold text-slate-800">${fmtHM(workedToday)} <span class="text-slate-400 font-normal">/ ${emp.dailyTargetHours}h</span></div>
+                        <div class="text-[11px] text-slate-500">${monthWorkedHrs}h / ${emp.monthlyTargetHours}h mo · ${emp.daysPresentMonth}d present</div>
+                      </td>
+                      <td class="py-3 px-4">
+                        <div class="font-semibold text-slate-900">${formatMoney(sal.net)} <span class="text-[10px] text-emerald-600 font-medium">net</span></div>
+                        <div class="text-[11px] text-slate-500">Gross ${formatMoney(sal.gross)} · Tax ${sal.effectiveTaxRate.toFixed(1)}%</div>
+                      </td>
+                      <td class="py-3 px-4 text-right">
+                        <div class="inline-flex items-center gap-1.5">
+                          <button onclick="openEmpDrawer('${emp.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Overview</button>
+                          <button onclick="openEmployeeModal('${emp.id}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold">Edit Salary</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Mobile Card Stack -->
+          <div class="show-mobile-block space-y-3">
+            ${filtered.map(emp => {
+              const sal = computeSalary(emp.salary);
+              const workedToday = getEmpTodayWorkedSec(emp);
+              const breakToday = getEmpTodayBreakSec(emp);
+              return `
+                <div class="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="w-9 h-9 rounded-full ${emp.color} text-xs font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+                      <div class="min-w-0">
+                        <div class="text-sm font-bold text-slate-900 truncate">${emp.name}</div>
+                        <div class="text-[11px] text-slate-500 truncate">${emp.role} · ${emp.department}</div>
+                      </div>
+                    </div>
+                    ${statusBadge(emp.status, emp.lastBreakReason)}
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl">
+                    <div>
+                      <div class="text-[10px] text-slate-400 uppercase font-semibold">Today Worked</div>
+                      <div class="font-bold text-slate-800">${fmtHM(workedToday)} / ${emp.dailyTargetHours}h</div>
+                      <div class="text-[10px] text-amber-600">${fmtHM(breakToday)} away</div>
+                    </div>
+                    <div>
+                      <div class="text-[10px] text-slate-400 uppercase font-semibold">Net Monthly</div>
+                      <div class="font-bold text-emerald-700">${formatMoney(sal.net)}</div>
+                      <div class="text-[10px] text-slate-500">Gross ${formatMoney(sal.gross)}</div>
+                    </div>
+                  </div>
+                  <div class="flex gap-2">
+                    <button onclick="openEmpDrawer('${emp.id}')" class="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">View Overview</button>
+                    <button onclick="openEmployeeModal('${emp.id}')" class="flex-1 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold">Edit Salary</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAttendanceScreen() {
+      const org = getOrg();
+      return `
+        <div class="space-y-4">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 stack-on-mobile">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Monthly Hours &amp; Availability Tracker</h2>
+              <p class="text-xs text-slate-500">Comparing actual worked hours, unavailable/break hours, and shortfall against ${org.monthlyTargetHours}h monthly target.</p>
+            </div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100 shrink-0">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i> November 2026
+            </span>
+          </div>
+
+          <div class="space-y-3">
+            ${org.employees.map(emp => {
+              const todayWorked = getEmpTodayWorkedSec(emp);
+              const todayBreak = getEmpTodayBreakSec(emp);
+              const monthWorkedHrs = (emp.priorMonthWorkedSec + todayWorked) / 3600;
+              const monthBreakHrs = (emp.priorMonthBreakSec + todayBreak) / 3600;
+              const diffHrs = monthWorkedHrs - emp.monthlyTargetHours;
+              const pct = Math.min(100, Math.round((monthWorkedHrs / emp.monthlyTargetHours) * 100));
+              return `
+                <div onclick="openEmpDrawer('${emp.id}')" class="bg-white border border-slate-200 rounded-2xl p-4 hover:border-indigo-300 cursor-pointer transition">
+                  <div class="stack-on-mobile">
+                    <div class="flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full ${emp.color} text-xs font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+                      <div>
+                        <div class="text-sm font-bold text-slate-900 flex items-center gap-2">${emp.name} ${statusBadge(emp.status, emp.lastBreakReason)}</div>
+                        <div class="text-xs text-slate-500">${emp.daysPresentMonth} days present · ${emp.daysAbsentMonth} absent/leave · ${emp.todaySessions.length} punches today</div>
+                      </div>
+                    </div>
+                    <div class="text-left sm:text-right">
+                      <div class="text-sm font-bold text-slate-900">${monthWorkedHrs.toFixed(1)}h <span class="text-xs font-normal text-slate-400">/ ${emp.monthlyTargetHours}h</span></div>
+                      <div class="text-[11px] font-semibold ${diffHrs >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
+                        ${diffHrs >= 0 ? `+${diffHrs.toFixed(1)}h ahead` : `${diffHrs.toFixed(1)}h remaining`}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mt-3 h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full bg-indigo-600 rounded-full" style="width:${pct}%"></div>
+                  </div>
+                  <div class="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+                    <div class="bg-slate-50 rounded-lg px-2.5 py-1.5">
+                      <span class="text-slate-400 block">Today Worked</span>
+                      <span class="font-bold text-slate-800">${fmtHM(todayWorked)}</span>
+                    </div>
+                    <div class="bg-amber-50/70 rounded-lg px-2.5 py-1.5">
+                      <span class="text-amber-700 block">Monthly Unavail.</span>
+                      <span class="font-bold text-amber-800">${monthBreakHrs.toFixed(1)}h</span>
+                    </div>
+                    <div class="bg-indigo-50/70 rounded-lg px-2.5 py-1.5">
+                      <span class="text-indigo-700 block">Daily Target</span>
+                      <span class="font-bold text-indigo-800">${emp.dailyTargetHours}h / day</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPayrollScreen() {
+      const org = getOrg();
+      const sums = org.employees.reduce((a, e) => {
+        const c = computeSalary(e.salary);
+        a.gross += c.gross; a.ded += c.totalDeductions; a.net += c.net; a.tax += c.totalTaxOnly;
+        return a;
+      }, { gross: 0, ded: 0, net: 0, tax: 0 });
+
+      return `
+        <div class="space-y-4">
+          <div class="kpi-grid">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Monthly Gross</div>
+              <div class="text-xl font-bold text-slate-900 mt-1">${formatMoney(sums.gross)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${org.employees.length} employees</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Total Deductions</div>
+              <div class="text-xl font-bold text-rose-600 mt-1">${formatMoney(sums.ded)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Tax + Statutory</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Est. Tax Withheld</div>
+              <div class="text-xl font-bold text-amber-600 mt-1">${formatMoney(sums.tax)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${sums.gross ? ((sums.tax/sums.gross)*100).toFixed(1) : 0}% eff. rate</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Net Take-Home</div>
+              <div class="text-xl font-bold text-emerald-700 mt-1">${formatMoney(sums.net)}</div>
+              <div class="text-[11px] text-emerald-600 mt-0.5">Ready for payout</div>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            ${org.employees.map(emp => {
+              const c = computeSalary(emp.salary);
+              return `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+                  <div class="stack-on-mobile">
+                    <div class="flex items-center gap-3">
+                      <div class="w-9 h-9 rounded-full ${emp.color} text-xs font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+                      <div>
+                        <div class="text-sm font-bold text-slate-900">${emp.name}</div>
+                        <div class="text-xs text-slate-500">${emp.role} · <span class="font-medium text-indigo-600">${emp.salary.taxRegime}</span></div>
+                      </div>
+                    </div>
+                    <button onclick="openEmployeeModal('${emp.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0">
+                      <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Customize Salary &amp; Tax
+                    </button>
+                  </div>
+
+                  <div class="two-col-grid text-xs">
+                    <div class="bg-slate-50 rounded-xl p-3 space-y-1.5">
+                      <div class="font-semibold text-slate-700 flex justify-between border-b border-slate-200 pb-1">
+                        <span>Earnings (${emp.salary.earnings.length})</span>
+                        <span>${formatMoney(c.gross)}</span>
+                      </div>
+                      ${emp.salary.earnings.map(item => `
+                        <div class="flex justify-between text-slate-600">
+                          <span>${item.name}</span>
+                          <span class="font-medium text-slate-800">${formatMoney(item.amount)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+
+                    <div class="bg-rose-50/40 border border-rose-100 rounded-xl p-3 space-y-1.5">
+                      <div class="font-semibold text-rose-800 flex justify-between border-b border-rose-200/70 pb-1">
+                        <span>Taxes &amp; Deductions (${emp.salary.deductions.length})</span>
+                        <span>-${formatMoney(c.totalDeductions)}</span>
+                      </div>
+                      ${c.computedDeductions.map(item => `
+                        <div class="flex justify-between text-slate-600">
+                          <span>${item.name} ${item.mode==='percent' ? `<span class="text-[10px] text-slate-400">(${item.value}%)</span>` : ''}</span>
+                          <span class="font-medium text-rose-700">-${formatMoney(item.computedAmount)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                    <span class="text-slate-500">Annual CTC: <strong class="text-slate-800">${formatMoney(c.annualCTC)}</strong> · Eff. Tax: <strong class="text-amber-700">${c.effectiveTaxRate.toFixed(1)}%</strong></span>
+                    <span class="text-sm font-bold text-emerald-700">Net Monthly: ${formatMoney(c.net)}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrgsScreen() {
+      const org = getOrg();
+      return `
+        <div class="space-y-5">
+          <!-- Workspaces List -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div class="stack-on-mobile">
+              <div>
+                <h2 class="text-sm font-bold text-slate-900">Your Organizations (${state.orgs.length})</h2>
+                <p class="text-xs text-slate-500">Each organization has isolated employees, salary currencies, work policies, and admins.</p>
+              </div>
+              <button onclick="openCreateOrgModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Create Organization
+              </button>
+            </div>
+
+            <div class="two-col-grid">
+              ${state.orgs.map(o => `
+                <div onclick="switchOrg('${o.id}')" class="p-3.5 rounded-xl border cursor-pointer transition ${
+                  o.id === org.id ? 'border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500' : 'border-slate-200 hover:border-slate-300'
+                }">
+                  <div class="flex items-center justify-between">
+                    <div class="font-bold text-sm text-slate-900">${o.name}</div>
+                    ${o.id === org.id ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">Active</span>' : ''}
+                  </div>
+                  <div class="text-xs text-slate-500 mt-1">${o.location} · Currency: ${o.currency} (${o.symbol})</div>
+                  <div class="mt-2.5 flex items-center gap-3 text-[11px] font-medium text-slate-600">
+                    <span>${o.employees.length} Employees</span>
+                    <span>·</span>
+                    <span>${o.admins.length} Admins</span>
+                    <span>·</span>
+                    <span>${o.dailyTargetHours}h/day</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Active Org Admins & Hour Policies -->
+          <div class="split-grid-main">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Admins — ${org.name}</h3>
+                  <p class="text-xs text-slate-500">Primary Super Admin + optional HR &amp; Payroll Admins</p>
+                </div>
+                <button onclick="openAddAdminModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold flex items-center gap-1">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Admin
+                </button>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${org.admins.map(a => `
+                  <div class="py-2.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <span class="truncate">${a.name}</span>
+                        ${a.primary ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-semibold">Primary</span>' : ''}
+                      </div>
+                      <div class="text-[11px] text-slate-500 truncate">${a.email}</div>
+                    </div>
+                    <span class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 shrink-0">${a.role}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+              <h3 class="text-sm font-bold text-slate-900">Work-Hour Policy</h3>
+              <p class="text-xs text-slate-500">Default daily &amp; monthly hour targets applied to attendance calculations in ${org.name}.</p>
+              <div class="space-y-3 pt-1">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Required Hours</label>
+                  <input id="pol-daily" type="number" step="0.5" min="4" max="14" value="${org.dailyTargetHours}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Monthly Required Hours</label>
+                  <input id="pol-monthly" type="number" step="1" min="80" max="260" value="${org.monthlyTargetHours}" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50" />
+                </div>
+                <button onclick="saveOrgPolicy()" class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save Policy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER: EMPLOYEE SELF-SERVICE PORTAL
+    // =========================================================================
+    function renderEmployeePunchScreen() {
+      const org = getOrg();
+      const emp = getActiveEmp();
+      if (!emp) return `<div class="p-6 text-sm text-slate-500">No employees in this organization yet. Switch to Admin View to add one.</div>`;
+
+      const workedSec = getEmpTodayWorkedSec(emp);
+      const breakSec = getEmpTodayBreakSec(emp);
+      const targetSec = emp.dailyTargetHours * 3600;
+      const remainingSec = Math.max(0, targetSec - workedSec);
+      const overtimeSec = Math.max(0, workedSec - targetSec);
+      const pct = Math.min(100, Math.round((workedSec / targetSec) * 100));
+
+      return `
+        <div class="space-y-4">
+          <!-- Mobile Employee Switcher -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-500 shrink-0">Active Employee:</span>
+            <select onchange="selectActiveEmployee(this.value)" class="flex-1 max-w-[240px] text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+              ${org.employees.map(e => `<option value="${e.id}" ${e.id === emp.id ? 'selected' : ''}>${e.name} (${e.code})</option>`).join('')}
+            </select>
+          </div>
+
+          <!-- Primary Multi-Punch Card -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-5">
+            <div class="stack-on-mobile">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Today's Shift Timer</span>
+                  ${statusBadge(emp.status, emp.lastBreakReason)}
+                </div>
+                <div class="mt-2 text-4xl font-mono font-bold tracking-tight text-slate-900" data-live-worked="${emp.id}">${fmtHMS(workedSec)}</div>
+                <div class="mt-1 text-xs text-slate-500">
+                  Target: <strong>${emp.dailyTargetHours}h 00m</strong> ·
+                  ${overtimeSec > 0
+                    ? `<span class="text-emerald-600 font-semibold">Overtime +${fmtHM(overtimeSec)}</span>`
+                    : `<span>Remaining: <strong class="text-indigo-600">${fmtHM(remainingSec)}</strong></span>`}
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-2 min-w-[180px]">
+                ${emp.status === 'working'
+                  ? `<button onclick="openPunchOutModal('${emp.id}')" class="w-full py-3 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition">
+                      <i data-lucide="log-out" class="w-4 h-4"></i> Punch Out
+                    </button>`
+                  : `<button onclick="punchInEmployee('${emp.id}')" class="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition">
+                      <i data-lucide="log-in" class="w-4 h-4"></i> ${emp.todaySessions.length > 0 ? 'Punch Back In' : 'Punch In Now'}
+                    </button>`
+                }
+                <span class="text-[11px] text-center text-slate-400">Supports multiple punch-ins per day</span>
+              </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1.5">
+                <span class="text-slate-700">Daily Work Goal (${pct}%)</span>
+                <span class="text-amber-600">Unavailable / Breaks: ${fmtHM(breakSec)}</span>
+              </div>
+              <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full transition-all ${pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-600'}" style="width:${pct}%"></div>
+              </div>
+            </div>
+
+            <!-- Quick Stats -->
+            <div class="three-col-grid text-xs">
+              <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                <div class="text-slate-400">Sessions Today</div>
+                <div class="text-base font-bold text-slate-900 mt-0.5">${emp.todaySessions.length}</div>
+              </div>
+              <div class="bg-amber-50/70 rounded-xl p-3 border border-amber-100">
+                <div class="text-amber-700">Unavailable Today</div>
+                <div class="text-base font-bold text-amber-900 mt-0.5">${fmtHM(breakSec)}</div>
+              </div>
+              <div class="bg-indigo-50/70 rounded-xl p-3 border border-indigo-100">
+                <div class="text-indigo-700">Month Progress</div>
+                <div class="text-base font-bold text-indigo-900 mt-0.5">${((emp.priorMonthWorkedSec + workedSec)/3600).toFixed(1)}h / ${emp.monthlyTargetHours}h</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Today's Multi-Punch Session Log -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Today's Punch Timeline</h3>
+              <span class="text-xs text-slate-500">Live Sync with Admin View</span>
+            </div>
+            ${emp.todaySessions.length === 0
+              ? `<div class="text-xs text-slate-400 py-6 text-center bg-slate-50 rounded-xl">No punches recorded yet today. Tap <strong>Punch In Now</strong> to start your shift.</div>`
+              : `<div class="space-y-2.5">
+                  ${emp.todaySessions.map((s, idx) => `
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full ${s.outLabel ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700'} font-bold flex items-center justify-center text-[11px]">#${idx+1}</span>
+                        <div>
+                          <div class="font-semibold text-slate-900">${s.inLabel} → ${s.outLabel || '<span class="text-emerald-600">Active Now</span>'}</div>
+                          ${s.breakReason ? `<div class="text-[11px] text-amber-700">Reason: ${s.breakReason}${s.breakDurationSec ? ` · Away ${fmtHM(s.breakDurationSec)}` : ''}</div>` : '<div class="text-[11px] text-slate-400">Currently clocked in</div>'}
+                        </div>
+                      </div>
+                      <div class="font-mono font-bold text-slate-800 shrink-0">
+                        ${s.outLabel ? fmtHM(s.workedSec) : 'Running'}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEmployeeLogsScreen() {
+      const emp = getActiveEmp();
+      if (!emp) return '';
+      const todayWorked = getEmpTodayWorkedSec(emp);
+      const monthWorkedHrs = (emp.priorMonthWorkedSec + todayWorked) / 3600;
+      const monthBreakHrs = (emp.priorMonthBreakSec + getEmpTodayBreakSec(emp)) / 3600;
+
+      return `
+        <div class="space-y-4">
+          <div class="kpi-grid">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Days Present</div>
+              <div class="text-2xl font-bold text-slate-900 mt-1">${emp.daysPresentMonth}</div>
+              <div class="text-[11px] text-slate-400">${emp.daysAbsentMonth} absent/leave</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Month Worked</div>
+              <div class="text-2xl font-bold text-indigo-700 mt-1">${monthWorkedHrs.toFixed(1)}h</div>
+              <div class="text-[11px] text-slate-400">Target ${emp.monthlyTargetHours}h</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Unavailable Hrs</div>
+              <div class="text-2xl font-bold text-amber-600 mt-1">${monthBreakHrs.toFixed(1)}h</div>
+              <div class="text-[11px] text-slate-400">Breaks &amp; step-outs</div>
+            </div>
+            <div class="bg-white border border-slate-200 rounded-2xl p-4">
+              <div class="text-xs text-slate-500">Daily Avg</div>
+              <div class="text-2xl font-bold text-emerald-700 mt-1">${(monthWorkedHrs / Math.max(1, emp.daysPresentMonth)).toFixed(1)}h</div>
+              <div class="text-[11px] text-slate-400">Goal ${emp.dailyTargetHours}h/day</div>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">Recent Daily Punch History</h3>
+            <div class="space-y-2">
+              ${emp.dailyLogs.map(log => `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                  <div>
+                    <div class="font-bold text-slate-900">${log.date}</div>
+                    <div class="text-[11px] text-slate-500">${log.punches} punches · ${log.breakHrs}h unavailable</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="font-bold text-slate-900">${log.workedHrs}h worked</div>
+                    <div class="text-[11px] font-semibold ${log.status.includes('Shortfall') ? 'text-rose-600' : log.status.includes('Leave') ? 'text-slate-500' : 'text-emerald-600'}">${log.status}</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEmployeeSalaryScreen() {
+      const emp = getActiveEmp();
+      if (!emp) return '';
+      const c = computeSalary(emp.salary);
+      return `
+        <div class="space-y-4">
+          <div class="bg-slate-900 text-white rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs text-slate-400">Net Monthly Take-Home</div>
+                <div class="text-3xl font-bold mt-1">${formatMoney(c.net)}</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-semibold">${emp.salary.taxRegime}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-xs">
+              <div><span class="text-slate-400 block">Gross</span><strong>${formatMoney(c.gross)}</strong></div>
+              <div><span class="text-slate-400 block">Deductions</span><strong class="text-rose-300">-${formatMoney(c.totalDeductions)}</strong></div>
+              <div><span class="text-slate-400 block">Annual CTC</span><strong>${formatMoney(c.annualCTC)}</strong></div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+              <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">Earnings Breakdown</h3>
+              ${emp.salary.earnings.map(e => `
+                <div class="flex justify-between py-1">
+                  <span class="text-slate-600">${e.name}</span>
+                  <span class="font-semibold text-slate-900">${formatMoney(e.amount)}</span>
+                </div>
+              `).join('')}
+              <div class="flex justify-between pt-2 border-t border-slate-100 font-bold text-slate-900">
+                <span>Total Gross</span>
+                <span>${formatMoney(c.gross)}</span>
+              </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+              <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">Taxes &amp; Deductions</h3>
+              ${c.computedDeductions.map(d => `
+                <div class="flex justify-between py-1">
+                  <span class="text-slate-600">${d.name} ${d.mode==='percent' ? `(${d.value}%)` : ''}</span>
+                  <span class="font-semibold text-rose-600">-${formatMoney(d.computedAmount)}</span>
+                </div>
+              `).join('')}
+              <div class="flex justify-between pt-2 border-t border-slate-100 font-bold text-rose-700">
+                <span>Total Deductions (Eff. Tax ${c.effectiveTaxRate.toFixed(1)}%)</span>
+                <span>-${formatMoney(c.totalDeductions)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // EMPLOYEE DETAILED OVERVIEW DRAWER (ADMIN)
+    // =========================================================================
+    function openEmpDrawer(empId) {
+      state.drawerEmpId = empId;
+      renderEmpDrawer();
+      document.getElementById('emp-drawer-overlay').classList.add('open');
+      lucide.createIcons();
+    }
+
+    function closeEmpDrawer() {
+      state.drawerEmpId = null;
+      document.getElementById('emp-drawer-overlay').classList.remove('open');
+    }
+
+    function renderEmpDrawer() {
+      if (!state.drawerEmpId) return;
+      const org = getOrg();
+      const emp = org.employees.find(e => e.id === state.drawerEmpId);
+      if (!emp) return;
+
+      const todayWorked = getEmpTodayWorkedSec(emp);
+      const todayBreak = getEmpTodayBreakSec(emp);
+      const monthWorkedHrs = (emp.priorMonthWorkedSec + todayWorked) / 3600;
+      const monthBreakHrs = (emp.priorMonthBreakSec + todayBreak) / 3600;
+      const shortfall = emp.monthlyTargetHours - monthWorkedHrs;
+      const sal = computeSalary(emp.salary);
+
+      document.getElementById('emp-drawer-content').innerHTML = `
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full ${emp.color} text-sm font-bold flex items-center justify-center shrink-0">${emp.avatar}</div>
+            <div class="min-w-0">
+              <div class="text-sm font-bold text-slate-900 truncate">${emp.name}</div>
+              <div class="text-xs text-slate-500 truncate">${emp.role} · ${emp.code}</div>
+            </div>
+          </div>
+          <button onclick="closeEmpDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-5">
+          <!-- Live Status Banner -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              ${statusBadge(emp.status, emp.lastBreakReason)}
+              <div class="mt-2 text-2xl font-mono font-bold text-slate-900" data-live-worked="${emp.id}">${fmtHMS(todayWorked)}</div>
+              <div class="text-xs text-slate-500">Worked today vs ${emp.dailyTargetHours}h target · <span class="text-amber-700 font-medium">${fmtHM(todayBreak)} unavailable</span></div>
+            </div>
+            <button onclick="openEmployeeModal('${emp.id}')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold shrink-0">Edit Salary</button>
+          </div>
+
+          <!-- Monthly Attendance Overview Metrics -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Monthly Overview (November)</h4>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="p-3 rounded-xl border border-slate-200">
+                <div class="text-slate-500">Days Present / Absent</div>
+                <div class="text-base font-bold text-slate-900 mt-0.5">${emp.daysPresentMonth}d <span class="text-xs font-normal text-rose-600">/ ${emp.daysAbsentMonth}d off</span></div>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-200">
+                <div class="text-slate-500">Worked vs Target</div>
+                <div class="text-base font-bold text-indigo-700 mt-0.5">${monthWorkedHrs.toFixed(1)}h <span class="text-xs font-normal text-slate-400">/ ${emp.monthlyTargetHours}h</span></div>
+              </div>
+              <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/50">
+                <div class="text-amber-700">Unavailable / Break Hrs</div>
+                <div class="text-base font-bold text-amber-900 mt-0.5">${monthBreakHrs.toFixed(1)} hrs</div>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-200">
+                <div class="text-slate-500">Remaining / Shortfall</div>
+                <div class="text-base font-bold ${shortfall > 0 ? 'text-rose-600' : 'text-emerald-600'} mt-0.5">
+                  ${shortfall > 0 ? `${shortfall.toFixed(1)}h left` : `+${Math.abs(shortfall).toFixed(1)}h surplus`}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Today's Multi-Session Timeline -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Today's Multi-Punch Sessions (${emp.todaySessions.length})</h4>
+            ${emp.todaySessions.length === 0
+              ? `<div class="text-xs text-slate-400 p-4 rounded-xl bg-slate-50 text-center">Employee has not punched in today.</div>`
+              : `<div class="space-y-2">
+                  ${emp.todaySessions.map((s, i) => `
+                    <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                      <div>
+                        <div class="font-semibold text-slate-900">Session #${i+1}: ${s.inLabel} → ${s.outLabel || '<span class="text-emerald-600">Active</span>'}</div>
+                        ${s.breakReason ? `<div class="text-[11px] text-amber-700">${s.breakReason}${s.breakDurationSec ? ` (${fmtHM(s.breakDurationSec)})` : ''}</div>` : ''}
+                      </div>
+                      <span class="font-mono font-bold text-slate-800">${s.outLabel ? fmtHM(s.workedSec) : 'Live'}</span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+
+          <!-- Salary Summary -->
+          <div class="p-4 rounded-2xl bg-slate-900 text-white text-xs space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="text-slate-400">Monthly Compensation (${emp.salary.taxRegime})</span>
+              <span class="text-emerald-400 font-bold text-sm">Net ${formatMoney(sal.net)}</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>Gross: ${formatMoney(sal.gross)}</span>
+              <span>Ded/Tax: -${formatMoney(sal.totalDeductions)} (${sal.effectiveTaxRate.toFixed(1)}%)</span>
+            </div>
+          </div>
+
+          <!-- Daily Punch Log -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Recent Daily Logs</h4>
+            <div class="space-y-2">
+              ${emp.dailyLogs.map(l => `
+                <div class="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between text-xs">
+                  <div>
+                    <span class="font-bold text-slate-800">${l.date}</span>
+                    <span class="text-slate-400 ml-2">${l.punches} punches · ${l.breakHrs}h away</span>
+                  </div>
+                  <div class="text-right">
+                    <span class="font-semibold text-slate-900">${l.workedHrs}h</span>
+                    <span class="ml-1.5 text-[11px] font-semibold ${l.status.includes('Shortfall') ? 'text-rose-600' : 'text-emerald-600'}">${l.status}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // PUNCH IN / PUNCH OUT ACTIONS
+    // =========================================================================
+    function punchInEmployee(empId) {
+      const org = getOrg();
+      const emp = org.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      // Finalize ongoing break duration if returning from break
+      if (emp.status === 'break' && emp.lastBreakStart && emp.todaySessions.length > 0) {
+        const last = emp.todaySessions[emp.todaySessions.length - 1];
+        last.breakDurationSec = Math.max(60, nowSec() - emp.lastBreakStart);
+      }
+
+      emp.status = 'working';
+      emp.activeSessionStart = nowSec();
+      emp.lastBreakStart = null;
+      emp.lastBreakReason = null;
+      emp.todaySessions.push({
+        inLabel: formatClockTime(),
+        outLabel: null,
+        workedSec: 0,
+        breakReason: null,
+        breakDurationSec: 0
+      });
+
+      renderAll();
+      showToast(`${emp.name} punched in at ${formatClockTime()}`);
+    }
+
+    function openPunchOutModal(empId) {
+      const reasons = [
+        { label: 'Lunch Break', desc: 'Temporary break — counts as unavailable time', nextStatus: 'break', icon: 'utensils' },
+        { label: 'Quick Break', desc: 'Coffee / short recharge break', nextStatus: 'break', icon: 'coffee' },
+        { label: 'Stepping Out', desc: 'Personal errand or appointment', nextStatus: 'break', icon: 'door-open' },
+        { label: 'End of Shift', desc: 'Done for the day — clocks you out completely', nextStatus: 'out', icon: 'moon' }
+      ];
+      document.getElementById('modal-content').innerHTML = `
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Select Punch-Out Reason</h3>
+            <p class="text-xs text-slate-500">You can punch back in anytime today.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="p-4 space-y-2.5">
+          ${reasons.map(r => `
+            <button onclick="confirmPunchOut('${empId}', '${r.label}', '${r.nextStatus}')" class="w-full p-3.5 rounded-xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center gap-3 transition">
+              <div class="w-9 h-9 rounded-lg ${r.nextStatus==='out' ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-700'} flex items-center justify-center shrink-0">
+                <i data-lucide="${r.icon}" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-slate-900">${r.label}</div>
+                <div class="text-[11px] text-slate-500">${r.desc}</div>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      openModal();
+    }
+
+    function confirmPunchOut(empId, reason, nextStatus) {
+      const org = getOrg();
+      const emp = org.employees.find(e => e.id === empId);
+      if (!emp) return;
+
+      const elapsed = emp.activeSessionStart ? Math.max(1, nowSec() - emp.activeSessionStart) : 0;
+      const last = emp.todaySessions[emp.todaySessions.length - 1];
+      if (last && !last.outLabel) {
+        last.outLabel = formatClockTime();
+        last.workedSec = elapsed;
+        last.breakReason = reason;
+        last.breakDurationSec = 0;
+      }
+
+      emp.activeSessionStart = null;
+      emp.status = nextStatus;
+      emp.lastBreakStart = nextStatus === 'break' ? nowSec() : null;
+      emp.lastBreakReason = nextStatus === 'break' ? reason : null;
+
+      closeModal();
+      renderAll();
+      showToast(`Punched out (${reason}) at ${formatClockTime()}`);
+    }
+
+    // =========================================================================
+    // MODAL: ADD / EDIT EMPLOYEE + CUSTOM SALARY & TAXATION BUILDER
+    // =========================================================================
+    let modalDraft = null;
+
+    function openEmployeeModal(empId = null) {
+      const org = getOrg();
+      const existing = empId ? org.employees.find(e => e.id === empId) : null;
+
+      if (existing) {
+        modalDraft = {
+          isEdit: true,
+          id: existing.id,
+          name: existing.name,
+          role: existing.role,
+          department: existing.department,
+          email: existing.email,
+          dailyTargetHours: existing.dailyTargetHours,
+          monthlyTargetHours: existing.monthlyTargetHours,
+          taxRegime: existing.salary.taxRegime,
+          earnings: existing.salary.earnings.map(x => ({ ...x })),
+          deductions: existing.salary.deductions.map(x => ({ ...x }))
+        };
+      } else {
+        const isINR = org.currency === 'INR';
+        modalDraft = {
+          isEdit: false,
+          id: null,
+          name: '',
+          role: '',
+          department: 'Engineering',
+          email: '',
+          dailyTargetHours: org.dailyTargetHours,
+          monthlyTargetHours: org.monthlyTargetHours,
+          taxRegime: isINR ? 'New Regime (FY 26-27)' : 'Federal Standard',
+          earnings: isINR
+            ? [
+                { id: 'e1', name: 'Basic Salary', amount: 60000 },
+                { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 24000 },
+                { id: 'e3', name: 'Special Allowance', amount: 16000 }
+              ]
+            : [
+                { id: 'e1', name: 'Base Monthly Salary', amount: 8500 },
+                { id: 'e2', name: 'Remote Office Stipend', amount: 300 }
+              ],
+          deductions: isINR
+            ? [
+                { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed', value: 1800 },
+                { id: 'd2', name: 'Professional Tax', mode: 'fixed', value: 200 },
+                { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent', value: 10 }
+              ]
+            : [
+                { id: 'd1', name: 'Federal Income Tax', mode: 'percent', value: 18 },
+                { id: 'd2', name: 'FICA (Social Security & Medicare)', mode: 'percent', value: 7.65 }
+              ]
+        };
+      }
+      renderEmployeeModal();
+      openModal();
+    }
+
+    function renderEmployeeModal() {
+      const org = getOrg();
+      const d = modalDraft;
+      const calc = computeSalary({ earnings: d.earnings, deductions: d.deductions });
+      const regimes = org.currency === 'INR'
+        ? ['New Regime (FY 26-27)', 'Old Regime (80C + HRA)', 'Contractor (10% TDS 194J)']
+        : ['Federal Standard', 'Federal Standard + TX', 'Federal + CA State', '1099 Contractor'];
+
+      document.getElementById('modal-content').innerHTML = `
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">${d.isEdit ? `Edit Employee & Salary — ${d.name}` : `Add Employee to ${org.name}`}</h3>
+            <p class="text-xs text-slate-500">Configure profile, hour targets, custom salary components &amp; taxation (${org.currency})</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+          <!-- Profile & Targets -->
+          <div class="two-col-grid">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Full Name *</label>
+              <input value="${d.name}" oninput="modalDraft.name=this.value" placeholder="e.g. Ananya Rao" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Job Title *</label>
+              <input value="${d.role}" oninput="modalDraft.role=this.value" placeholder="e.g. Frontend Engineer" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Department</label>
+              <input value="${d.department}" oninput="modalDraft.department=this.value" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Work Email</label>
+              <input value="${d.email}" oninput="modalDraft.email=this.value" placeholder="name@company.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Required Hours / Day</label>
+              <input type="number" step="0.5" value="${d.dailyTargetHours}" oninput="modalDraft.dailyTargetHours=Number(this.value)||8" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Required Hours / Month</label>
+              <input type="number" value="${d.monthlyTargetHours}" oninput="modalDraft.monthlyTargetHours=Number(this.value)||176" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+          </div>
+
+          <!-- Earnings Builder -->
+          <div class="border border-slate-200 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-900">Monthly Earnings Components</span>
+              <button onclick="addCustomEarning()" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100 flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Custom Earning
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${d.earnings.map((e, idx) => `
+                <div class="flex items-center gap-2">
+                  <input value="${e.name}" oninput="modalDraft.earnings[${idx}].name=this.value" placeholder="Component name" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50" />
+                  <div class="relative w-28 sm:w-32">
+                    <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">${org.symbol}</span>
+                    <input type="number" value="${e.amount}" oninput="modalDraft.earnings[${idx}].amount=Number(this.value)||0; updateSalaryLivePreview()" class="w-full pl-6 pr-2 py-1.5 border border-slate-200 rounded-lg text-right font-semibold" />
+                  </div>
+                  <button onclick="modalDraft.earnings.splice(${idx},1); renderEmployeeModal()" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Taxation & Deductions Builder -->
+          <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div class="stack-on-mobile">
+              <span class="font-bold text-slate-900">Taxes &amp; Custom Deductions</span>
+              <div class="flex items-center gap-2">
+                <select onchange="modalDraft.taxRegime=this.value" class="px-2.5 py-1 border border-slate-200 rounded-lg bg-slate-50 font-medium text-slate-700">
+                  ${regimes.map(r => `<option value="${r}" ${d.taxRegime===r?'selected':''}>${r}</option>`).join('')}
+                </select>
+                <button onclick="addCustomDeduction()" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 flex items-center gap-1 shrink-0">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Custom Tax/Ded
+                </button>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${d.deductions.map((ded, idx) => `
+                <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <input value="${ded.name}" oninput="modalDraft.deductions[${idx}].name=this.value; updateSalaryLivePreview()" placeholder="Tax or deduction label" class="flex-1 min-w-[130px] px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50" />
+                  <select onchange="modalDraft.deductions[${idx}].mode=this.value; renderEmployeeModal()" class="px-2 py-1.5 border border-slate-200 rounded-lg bg-white text-slate-700 font-medium">
+                    <option value="fixed" ${ded.mode==='fixed'?'selected':''}>Fixed (${org.symbol})</option>
+                    <option value="percent" ${ded.mode==='percent'?'selected':''}>% of Gross</option>
+                  </select>
+                  <input type="number" step="0.1" value="${ded.value}" oninput="modalDraft.deductions[${idx}].value=Number(this.value)||0; updateSalaryLivePreview()" class="w-24 px-2.5 py-1.5 border border-slate-200 rounded-lg text-right font-semibold" />
+                  <button onclick="modalDraft.deductions.splice(${idx},1); renderEmployeeModal()" class="p-1.5 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Live Calculation Summary -->
+          <div id="salary-live-preview" class="bg-slate-900 text-white rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            ${renderSalaryPreviewInner(calc)}
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+          <button onclick="saveEmployeeModal()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">${d.isEdit ? 'Save Changes' : 'Add Employee'}</button>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function renderSalaryPreviewInner(calc) {
+      return `
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase">Gross Monthly</div>
+          <div class="text-sm font-bold mt-0.5">${formatMoney(calc.gross)}</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase">Deductions / Tax</div>
+          <div class="text-sm font-bold text-rose-300 mt-0.5">-${formatMoney(calc.totalDeductions)} <span class="text-[10px] font-normal">(${calc.effectiveTaxRate.toFixed(1)}% tax)</span></div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase">Net Take-Home</div>
+          <div class="text-sm font-bold text-emerald-400 mt-0.5">${formatMoney(calc.net)}</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase">Annual CTC</div>
+          <div class="text-sm font-bold text-indigo-300 mt-0.5">${formatMoney(calc.annualCTC)}</div>
+        </div>
+      `;
+    }
+
+    function updateSalaryLivePreview() {
+      const box = document.getElementById('salary-live-preview');
+      if (!box || !modalDraft) return;
+      const calc = computeSalary({ earnings: modalDraft.earnings, deductions: modalDraft.deductions });
+      box.innerHTML = renderSalaryPreviewInner(calc);
+    }
+
+    function addCustomEarning() {
+      modalDraft.earnings.push({ id: 'e' + Date.now(), name: 'Custom Allowance', amount: 0 });
+      renderEmployeeModal();
+    }
+
+    function addCustomDeduction() {
+      modalDraft.deductions.push({ id: 'd' + Date.now(), name: 'Custom Deduction', mode: 'fixed', value: 0 });
+      renderEmployeeModal();
+    }
+
+    function saveEmployeeModal() {
+      const org = getOrg();
+      const d = modalDraft;
+      if (!d.name.trim()) { showToast('Please enter employee full name'); return; }
+
+      if (d.isEdit) {
+        const emp = org.employees.find(e => e.id === d.id);
+        if (emp) {
+          emp.name = d.name.trim();
+          emp.role = d.role.trim() || emp.role;
+          emp.department = d.department.trim() || emp.department;
+          emp.email = d.email.trim() || emp.email;
+          emp.dailyTargetHours = d.dailyTargetHours;
+          emp.monthlyTargetHours = d.monthlyTargetHours;
+          emp.salary = {
+            taxRegime: d.taxRegime,
+            earnings: d.earnings.filter(x => x.name.trim()),
+            deductions: d.deductions.filter(x => x.name.trim())
+          };
+        }
+        showToast(`Updated ${d.name}'s profile & salary`);
+      } else {
+        const initials = d.name.trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2);
+        const colors = ['bg-indigo-100 text-indigo-700', 'bg-teal-100 text-teal-700', 'bg-violet-100 text-violet-700', 'bg-orange-100 text-orange-700'];
+        const newEmp = {
+          id: 'emp-' + Date.now(),
+          code: `${org.name.slice(0,3).toUpperCase()}-${105 + org.employees.length}`,
+          name: d.name.trim(),
+          role: d.role.trim() || 'Team Member',
+          department: d.department.trim() || 'General',
+          email: d.email.trim() || `${d.name.toLowerCase().replace(/\s+/g,'.')}@company.com`,
+          avatar: initials || 'NE',
+          color: colors[org.employees.length % colors.length],
+          dailyTargetHours: d.dailyTargetHours,
+          monthlyTargetHours: d.monthlyTargetHours,
+          daysPresentMonth: 0,
+          daysAbsentMonth: 0,
+          priorMonthWorkedSec: 0,
+          priorMonthBreakSec: 0,
+          status: 'out',
+          activeSessionStart: null,
+          lastBreakStart: null,
+          lastBreakReason: null,
+          todaySessions: [],
+          dailyLogs: [],
+          salary: {
+            taxRegime: d.taxRegime,
+            earnings: d.earnings.filter(x => x.name.trim()),
+            deductions: d.deductions.filter(x => x.name.trim())
+          }
+        };
+        org.employees.push(newEmp);
+        showToast(`Added ${newEmp.name} to ${org.name}`);
+      }
+
+      closeModal();
+      renderAll();
+      if (state.drawerEmpId) renderEmpDrawer();
+    }
+
+    // =========================================================================
+    // MODALS: CREATE ORGANIZATION & ADD ADMIN
+    // =========================================================================
+    function openCreateOrgModal() {
+      toggleDrawer(false);
+      document.getElementById('modal-content').innerHTML = `
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Create New Organization</h3>
+            <p class="text-xs text-slate-500">Set up a separate company workspace with its own admin &amp; currency.</p>
+          </div>
+          <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="p-5 space-y-3.5 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Organization Name *</label>
+            <input id="new-org-name" placeholder="e.g. Meridian Labs Pvt Ltd" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+          </div>
+          <div class="two-col-grid">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Location</label>
+              <input id="new-org-loc" placeholder="e.g. Jaipur, IN" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Currency</label>
+              <select id="new-org-cur" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50">
+                <option value="INR|₹">INR (₹)</option>
+                <option value="USD|$">USD ($)</option>
+                <option value="EUR|€">EUR (€)</option>
+                <option value="GBP|£">GBP (£)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Daily Target Hours</label>
+              <input id="new-org-daily" type="number" value="8" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Monthly Target Hours</label>
+              <input id="new-org-monthly" type="number" value="176" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-100 two-col-grid">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Primary Admin Name *</label>
+              <input id="new-org-admin" placeholder="e.g. Arjun Singh" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Primary Admin Email</label>
+              <input id="new-org-email" placeholder="admin@meridian.in" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+            </div>
+          </div>
+        </div>
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="createOrganization()" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Create Workspace</button>
+        </div>
+      `;
+      openModal();
+    }
+
+    function createOrganization() {
+      const name = document.getElementById('new-org-name').value.trim();
+      const adminName = document.getElementById('new-org-admin').value.trim() || 'Primary Admin';
+      if (!name) { showToast('Organization name is required'); return; }
+      const [currency, symbol] = document.getElementById('new-org-cur').value.split('|');
+      const newOrg = {
+        id: 'org-' + Date.now(),
+        name,
+        location: document.getElementById('new-org-loc').value.trim() || 'Remote',
+        currency,
+        symbol,
+        dailyTargetHours: Number(document.getElementById('new-org-daily').value) || 8,
+        monthlyTargetHours: Number(document.getElementById('new-org-monthly').value) || 176,
+        workingDaysPerMonth: 22,
+        admins: [
+          {
+            id: 'adm-' + Date.now(),
+            name: adminName,
+            email: document.getElementById('new-org-email').value.trim() || 'admin@company.com',
+            role: 'Super Admin',
+            primary: true
+          }
+        ],
+        employees: []
+      };
+      state.orgs.push(newOrg);
+      state.activeOrgId = newOrg.id;
+      state.activeEmployeeId = null;
+      closeModal();
+      renderAll();
+      showToast(`Created organization: ${name}`);
+    }
+
+    function openAddAdminModal() {
+      const org = getOrg();
+      document.getElementById('modal-content').innerHTML = `
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Add Admin to ${org.name}</h3>
+          <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="p-5 space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Admin Name *</label>
+            <input id="adm-name" placeholder="e.g. Nisha Kapoor" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Admin Email *</label>
+            <input id="adm-email" placeholder="nisha@company.com" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Admin Role</label>
+            <select id="adm-role" class="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50">
+              <option>HR Admin</option>
+              <option>Payroll Admin</option>
+              <option>Super Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600">Cancel</button>
+          <button onclick="saveNewAdmin()" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Add Admin</button>
+        </div>
+      `;
+      openModal();
+    }
+
+    function saveNewAdmin() {
+      const org = getOrg();
+      const name = document.getElementById('adm-name').value.trim();
+      const email = document.getElementById('adm-email').value.trim();
+      if (!name || !email) { showToast('Name and email are required'); return; }
+      org.admins.push({
+        id: 'adm-' + Date.now(),
+        name,
+        email,
+        role: document.getElementById('adm-role').value,
+        primary: false
+      });
+      closeModal();
+      renderAll();
+      showToast(`Added ${name} as admin`);
+    }
+
+    function saveOrgPolicy() {
+      const org = getOrg();
+      org.dailyTargetHours = Number(document.getElementById('pol-daily').value) || 8;
+      org.monthlyTargetHours = Number(document.getElementById('pol-monthly').value) || 176;
+      org.employees.forEach(e => {
+        e.dailyTargetHours = org.dailyTargetHours;
+        e.monthlyTargetHours = org.monthlyTargetHours;
+      });
+      renderAll();
+      showToast(`Updated work policy to ${org.dailyTargetHours}h/day, ${org.monthlyTargetHours}h/month`);
+    }
+
+    function openModal() {
+      document.getElementById('modal-overlay').classList.add('open');
+      lucide.createIcons();
+    }
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.remove('open');
+    }
+
+    // =========================================================================
+    // MAIN RENDER LOOP & LIVE 1-SECOND TICKER
+    // =========================================================================
+    function renderMain() {
+      const container = document.getElementById('main-scroll');
+      if (state.roleView === 'admin') {
+        if (state.activeTab === 'dashboard') container.innerHTML = renderAdminDashboard();
+        else if (state.activeTab === 'people') container.innerHTML = renderPeopleScreen();
+        else if (state.activeTab === 'attendance') container.innerHTML = renderAttendanceScreen();
+        else if (state.activeTab === 'payroll') container.innerHTML = renderPayrollScreen();
+        else if (state.activeTab === 'orgs') container.innerHTML = renderOrgsScreen();
+      } else {
+        if (state.activeTab === 'emp-punch') container.innerHTML = renderEmployeePunchScreen();
+        else if (state.activeTab === 'emp-logs') container.innerHTML = renderEmployeeLogsScreen();
+        else if (state.activeTab === 'emp-salary') container.innerHTML = renderEmployeeSalaryScreen();
+      }
+      lucide.createIcons();
+    }
+
+    function renderAll() {
+      renderChrome();
+      renderMain();
+    }
+
+    // Update live shift timers every second without re-rendering DOM inputs
+    setInterval(() => {
+      const org = getOrg();
+      document.querySelectorAll('[data-live-worked]').forEach(el => {
+        const emp = org.employees.find(e => e.id === el.getAttribute('data-live-worked'));
+        if (emp && emp.status === 'working') {
+          el.textContent = fmtHMS(getEmpTodayWorkedSec(emp));
+        }
+      });
+    }, 1000);
+
+    window.addEventListener('resize', () => {
+      if (window.innerWidth < 640 && state.viewportMode !== 'mobile') {
+        setViewportMode('mobile', true);
+      }
+    });
+
+    // Boot
+    renderAll();
+    syncRealViewport();
+  </script>
+</body>
+</html>

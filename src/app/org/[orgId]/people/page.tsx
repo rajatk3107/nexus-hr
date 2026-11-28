@@ -1,0 +1,414 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Search, UserPlus } from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
+import { formatHM } from '@/lib/domain/attendance';
+import { formatMoney, type SalaryResult } from '@/lib/domain/salary';
+import {
+  computeLiveBreakSec,
+  computeLiveWorkedSec,
+  useLiveTicker,
+} from '@/hooks/useLiveTicker';
+import { useOrg } from '@/components/layout/OrgContext';
+import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
+import {
+  EmployeeSalaryModal,
+  type EditableEmployee,
+} from '@/components/modals/EmployeeSalaryModal';
+import {
+  MissingPunchModal,
+  type MissingPunchTarget,
+} from '@/components/modals/MissingPunchModal';
+
+interface EmployeeListItem extends EditableEmployee {
+  avatarInitials: string;
+  avatarColor: string;
+  isActive: boolean;
+  computedSalary: SalaryResult;
+  live: {
+    status: 'working' | 'break' | 'out';
+    lastBreakReason: string | null;
+    todayPunchCount: number;
+    sessions: Array<{
+      sessionId: string;
+      inAt: string;
+      outAt: string | null;
+      workedSec: number;
+      breakReason: string | null;
+      breakDurationSec: number;
+    }>;
+  };
+  monthMetrics: {
+    daysPresentMonth: number;
+    daysAbsentMonth: number;
+    priorMonthWorkedSec: number;
+    priorMonthBreakSec: number;
+    monthWorkedSec: number;
+    monthBreakSec: number;
+    hasMissingPunch: boolean;
+  };
+}
+
+export default function PeoplePage() {
+  const { org, membership } = useOrg();
+  const qc = useQueryClient();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
+  const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
+  const [missingTarget, setMissingTarget] = useState<MissingPunchTarget | null>(
+    null
+  );
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['org', org.id, 'employees'],
+    queryFn: () =>
+      apiFetch<{ employees: EmployeeListItem[] }>(
+        `/api/orgs/${org.id}/employees`
+      ),
+    refetchInterval: 12000,
+  });
+
+  const hasActive = Boolean(
+    data?.employees.some(
+      (e) => e.live.status === 'working' || e.live.status === 'break'
+    )
+  );
+  const nowMs = useLiveTicker(hasActive);
+
+  const departments = useMemo(() => {
+    const set = new Set((data?.employees || []).map((e) => e.department));
+    return ['all', ...Array.from(set)];
+  }, [data?.employees]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (data?.employees || []).filter((emp) => {
+      const matchQ =
+        !q ||
+        emp.name.toLowerCase().includes(q) ||
+        emp.roleTitle.toLowerCase().includes(q) ||
+        emp.code.toLowerCase().includes(q);
+      const matchS = statusFilter === 'all' || emp.live.status === statusFilter;
+      const matchD = deptFilter === 'all' || emp.department === deptFilter;
+      return matchQ && matchS && matchD;
+    });
+  }, [data?.employees, searchQuery, statusFilter, deptFilter]);
+
+  const canAdd =
+    membership.role === 'SUPER_ADMIN' || membership.role === 'HR_ADMIN';
+  const canEdit =
+    membership.role === 'SUPER_ADMIN' ||
+    membership.role === 'HR_ADMIN' ||
+    membership.role === 'PAYROLL_ADMIN';
+
+  function refreshAll() {
+    qc.invalidateQueries({ queryKey: ['org', org.id] });
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Controls */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, role, ID..."
+              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700"
+          >
+            <option value="all">All Status</option>
+            <option value="working">Working Now</option>
+            <option value="break">On Break</option>
+            <option value="out">Clocked Out</option>
+          </select>
+          <select
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+            aria-label="Filter by department"
+            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700"
+          >
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d === 'all' ? 'All Depts' : d}
+              </option>
+            ))}
+          </select>
+        </div>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingEmp(null);
+              setEmpModalOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <UserPlus className="w-3.5 h-3.5" /> Add Employee
+          </button>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="h-64 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Live Status</th>
+                  <th className="py-3 px-4">Today / Month</th>
+                  <th className="py-3 px-4">Gross / Net Salary</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {filtered.map((emp) => {
+                  const workedToday = computeLiveWorkedSec(
+                    emp.live.sessions,
+                    nowMs
+                  );
+                  const monthWorkedHrs = (
+                    (emp.monthMetrics.priorMonthWorkedSec + workedToday) /
+                    3600
+                  ).toFixed(1);
+
+                  return (
+                    <tr key={emp.id} className="hover:bg-slate-50/80 transition">
+                      <td
+                        className="py-3 px-4 cursor-pointer"
+                        onClick={() => setDrawerEmpId(emp.id)}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-9 h-9 rounded-full ${emp.avatarColor} font-bold flex items-center justify-center shrink-0`}
+                          >
+                            {emp.avatarInitials}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {emp.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {emp.roleTitle} · {emp.code}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusBadge
+                          status={emp.live.status}
+                          reason={emp.live.lastBreakReason}
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-800">
+                          {formatHM(workedToday)}{' '}
+                          <span className="text-slate-400 font-normal">
+                            / {emp.dailyTargetHours}h
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {monthWorkedHrs}h / {emp.monthlyTargetHours}h mo ·{' '}
+                          {emp.monthMetrics.daysPresentMonth}d present
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">
+                          {formatMoney(
+                            emp.computedSalary.net,
+                            org.symbol,
+                            org.currency
+                          )}{' '}
+                          <span className="text-[10px] text-emerald-600 font-medium">
+                            net
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Gross{' '}
+                          {formatMoney(
+                            emp.computedSalary.gross,
+                            org.symbol,
+                            org.currency
+                          )}{' '}
+                          · Tax {emp.computedSalary.effectiveTaxRate.toFixed(1)}%
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDrawerEmpId(emp.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                          >
+                            Overview
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingEmp(emp);
+                                setEmpModalOpen(true);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"
+                            >
+                              {membership.role === 'HR_ADMIN'
+                                ? 'Edit Profile'
+                                : 'Edit Salary'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Card Stack */}
+          <div className="md:hidden space-y-3">
+            {filtered.map((emp) => {
+              const workedToday = computeLiveWorkedSec(emp.live.sessions, nowMs);
+              const breakToday = computeLiveBreakSec(emp.live.sessions, nowMs);
+
+              return (
+                <div
+                  key={emp.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-full ${emp.avatarColor} text-xs font-bold flex items-center justify-center shrink-0`}
+                      >
+                        {emp.avatarInitials}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {emp.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {emp.roleTitle} · {emp.department}
+                        </div>
+                      </div>
+                    </div>
+                    <StatusBadge
+                      status={emp.live.status}
+                      reason={emp.live.lastBreakReason}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl">
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                        Today Worked
+                      </div>
+                      <div className="font-bold text-slate-800">
+                        {formatHM(workedToday)} / {emp.dailyTargetHours}h
+                      </div>
+                      <div className="text-[10px] text-amber-600">
+                        {formatHM(breakToday)} away
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400 uppercase font-semibold">
+                        Net Monthly
+                      </div>
+                      <div className="font-bold text-emerald-700">
+                        {formatMoney(
+                          emp.computedSalary.net,
+                          org.symbol,
+                          org.currency
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Gross{' '}
+                        {formatMoney(
+                          emp.computedSalary.gross,
+                          org.symbol,
+                          org.currency
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDrawerEmpId(emp.id)}
+                      className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                    >
+                      View Overview
+                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingEmp(emp);
+                          setEmpModalOpen(true);
+                        }}
+                        className="flex-1 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold"
+                      >
+                        {membership.role === 'HR_ADMIN'
+                          ? 'Edit Profile'
+                          : 'Edit Salary'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <EmployeeOverviewDrawer
+        employeeId={drawerEmpId}
+        org={org}
+        userRole={membership.role}
+        onClose={() => setDrawerEmpId(null)}
+        onEditSalary={(emp) => {
+          setEditingEmp(emp);
+          setEmpModalOpen(true);
+        }}
+        onResolveMissing={(target) => setMissingTarget(target)}
+      />
+
+      <EmployeeSalaryModal
+        open={empModalOpen}
+        org={org}
+        userRole={membership.role}
+        employee={editingEmp}
+        onClose={() => setEmpModalOpen(false)}
+        onSaved={refreshAll}
+      />
+
+      <MissingPunchModal
+        open={Boolean(missingTarget)}
+        orgId={org.id}
+        timezone={org.timezone}
+        target={missingTarget}
+        onClose={() => setMissingTarget(null)}
+        onResolved={refreshAll}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+import { z } from 'zod';
+import { isValidIanaTimezone } from './auth';
+
+// ─── Organization Schemas ────────────────────────────────────────────
+
+export const createOrgSchema = z.object({
+  name: z.string().trim().min(2, 'Organization name is required').max(200),
+  location: z.string().trim().max(200).default('Remote'),
+  timezone: z
+    .string()
+    .trim()
+    .default('UTC')
+    .refine(isValidIanaTimezone, 'Invalid IANA timezone'),
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).default('INR'),
+  symbol: z.string().max(5).default('₹'),
+  dailyTargetHours: z.number().min(1).max(24).default(8),
+  monthlyTargetHours: z.number().min(1).max(744).default(176),
+  workingDaysPerMonth: z.number().min(1).max(31).default(22),
+});
+
+export const updateOrgPolicySchema = z.object({
+  dailyTargetHours: z.number().min(1).max(24).optional(),
+  monthlyTargetHours: z.number().min(1).max(744).optional(),
+  workingDaysPerMonth: z.number().min(1).max(31).optional(),
+});
+
+export const addMemberSchema = z.object({
+  email: z.string().email().max(255).transform((v) => v.toLowerCase().trim()),
+  name: z.string().min(2).max(200),
+  role: z.enum(['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'PUNCH_OPERATOR']),
+  password: z.string().min(8).max(128).optional(),
+});
+
+export type CreateOrgInput = z.infer<typeof createOrgSchema>;
+export type UpdateOrgPolicyInput = z.infer<typeof updateOrgPolicySchema>;
+export type AddMemberInput = z.infer<typeof addMemberSchema>;

@@ -1,0 +1,193 @@
+import mongoose from 'mongoose';
+import { NextRequest } from 'next/server';
+import { handleApiError, HttpError, ok } from '@/lib/api-response';
+import { hashPassword } from '@/lib/auth/password';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { addMemberSchema } from '@/lib/validators';
+import { OrganizationMembership, User } from '@/models';
+
+export const runtime = 'nodejs';
+
+export async function GET(
+  req: NextRequest,
+  ctx: { params: Promise<{ orgId: string }> }
+) {
+  try {
+    const { orgId } = await ctx.params;
+    await requireOrgMembership(req, orgId, ['SUPER_ADMIN']);
+
+    const memberships = await OrganizationMembership.find({
+      orgId,
+      status: { $ne: 'DISABLED' },
+    })
+      .populate('userId', 'name email')
+      .sort({ isPrimaryAdmin: -1, createdAt: 1 })
+      .lean();
+
+    const members = memberships
+      .filter((m) => m.userId)
+      .map((m) => {
+        const u = m.userId as unknown as {
+          _id: { toString(): string };
+          name: string;
+          email: string;
+        };
+        return {
+          id: m._id.toString(),
+          userId: u._id.toString(),
+          name: u.name,
+          email: u.email,
+          role: m.role,
+          isPrimaryAdmin: m.isPrimaryAdmin,
+          status: m.status,
+          createdAt: m.createdAt,
+        };
+      });
+
+    return ok({ members });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  ctx: { params: Promise<{ orgId: string }> }
+) {
+  try {
+    const { orgId } = await ctx.params;
+    await requireOrgMembership(req, orgId, ['SUPER_ADMIN']);
+
+    const body = await req.json();
+    const parsed = addMemberSchema.parse(body);
+
+    let user = await User.findOne({ email: parsed.email });
+    if (!user) {
+      const passwordHash = await hashPassword(
+        parsed.password || 'Password123!'
+      );
+      user = await User.create({
+        name: parsed.name.trim(),
+        email: parsed.email,
+        passwordHash,
+      });
+    }
+
+    const existing = await OrganizationMembership.findOne({
+      userId: user._id,
+      orgId,
+    });
+
+    if (existing && existing.status === 'ACTIVE') {
+      existing.role = parsed.role;
+      await existing.save();
+      return ok({
+        member: {
+          id: existing._id.toString(),
+          userId: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          role: existing.role,
+          isPrimaryAdmin: existing.isPrimaryAdmin,
+          status: existing.status,
+        },
+      });
+    }
+
+    if (existing) {
+      existing.role = parsed.role;
+      existing.status = 'ACTIVE';
+      await existing.save();
+      return ok(
+        {
+          member: {
+            id: existing._id.toString(),
+            userId: user._id.toString(),
+            name: user.name,
+            email: user.email,
+            role: existing.role,
+            isPrimaryAdmin: existing.isPrimaryAdmin,
+            status: existing.status,
+          },
+        },
+        201
+      );
+    }
+
+    const membership = await OrganizationMembership.create({
+      userId: user._id,
+      orgId,
+      role: parsed.role,
+      isPrimaryAdmin: false,
+      status: 'ACTIVE',
+    });
+
+    return ok(
+      {
+        member: {
+          id: membership._id.toString(),
+          userId: user._id.toString(),
+          name: user.name,
+          email: user.email,
+          role: membership.role,
+          isPrimaryAdmin: membership.isPrimaryAdmin,
+          status: membership.status,
+        },
+      },
+      201
+    );
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  ctx: { params: Promise<{ orgId: string }> }
+) {
+  try {
+    const { orgId } = await ctx.params;
+    const { auth } = await requireOrgMembership(req, orgId, ['SUPER_ADMIN']);
+
+    const url = new URL(req.url);
+    let membershipId = url.searchParams.get('membershipId');
+    if (!membershipId) {
+      try {
+        const body = await req.json();
+        membershipId = body?.membershipId;
+      } catch {
+        // ignore empty body
+      }
+    }
+
+    if (!membershipId || !mongoose.Types.ObjectId.isValid(membershipId)) {
+      throw new HttpError(400, 'Valid membershipId is required', 'INVALID_ID');
+    }
+
+    const target = await OrganizationMembership.findOne({
+      _id: membershipId,
+      orgId,
+    });
+    if (!target) {
+      throw new HttpError(404, 'Member not found in this organization', 'NOT_FOUND');
+    }
+
+    if (target.isPrimaryAdmin) {
+      throw new HttpError(
+        400,
+        'Cannot remove the primary Super Admin of an organization',
+        'CANNOT_REMOVE_PRIMARY'
+      );
+    }
+
+    if (target.userId.toString() === auth.userId) {
+      throw new HttpError(400, 'You cannot remove your own membership', 'SELF_REMOVE');
+    }
+
+    await OrganizationMembership.deleteOne({ _id: target._id });
+
+    return ok({ removed: true, membershipId });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
