@@ -11,6 +11,7 @@ import {
   deriveLiveDayMetrics,
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
+import { buildStoredKyc, serializeKyc } from '@/lib/kyc';
 import { getInitials, pickAvatarColor } from '@/lib/utils';
 import { createEmployeeSchema } from '@/lib/validators';
 import {
@@ -19,8 +20,12 @@ import {
   OrganizationMembership,
   User,
 } from '@/models';
+import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
+
+// Document bytes are never needed for list views; skip loading them.
+const KYC_DOCUMENT_BYTES_EXCLUSION = '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl';
 
 export async function GET(
   req: NextRequest,
@@ -55,9 +60,7 @@ export async function GET(
     const monthPrefix =
       periodParam === 'last_month'
         ? getPreviousMonthKey(currentMonth)
-        : monthParam && /^\d{4}-\d{2}$/.test(monthParam)
-        ? monthParam
-        : currentMonth;
+        : parseMonthParam(monthParam, currentMonth);
 
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
@@ -67,6 +70,7 @@ export async function GET(
     }
 
     const employees = await EmployeeProfile.find(empQuery)
+      .select(KYC_DOCUMENT_BYTES_EXCLUSION)
       .sort({ code: 1 })
       .lean();
 
@@ -75,7 +79,7 @@ export async function GET(
       AttendanceDay.find({
         orgId,
         employeeId: { $in: empIds },
-        dateKey: { $regex: `^${monthPrefix}` },
+        dateKey: monthDateKeyRange(monthPrefix),
       }).lean(),
       monthPrefix === currentMonth
         ? Promise.resolve([])
@@ -158,12 +162,7 @@ export async function GET(
           monthlyTargetHours: emp.monthlyTargetHours,
           isActive: emp.isActive,
           salary: emp.salary,
-          kyc: emp.kyc || {
-            aadhaarNumber: '',
-            panNumber: '',
-            aadhaarCard: null,
-            panCard: null,
-          },
+          kyc: serializeKyc(emp.kyc, { reveal: false }),
           computedSalary: sal,
           salaryEstimate,
           live,
@@ -289,24 +288,7 @@ export async function POST(
       monthlyTargetHours: monthlyHrs,
       isActive: true,
       salary: parsed.salary || defaultSalary,
-      kyc: parsed.kyc
-        ? {
-            aadhaarNumber: parsed.kyc.aadhaarNumber || '',
-            panNumber: parsed.kyc.panNumber || '',
-            aadhaarCard: parsed.kyc.aadhaarCard
-              ? {
-                  ...parsed.kyc.aadhaarCard,
-                  uploadedAt: new Date(),
-                }
-              : null,
-            panCard: parsed.kyc.panCard
-              ? {
-                  ...parsed.kyc.panCard,
-                  uploadedAt: new Date(),
-                }
-              : null,
-          }
-        : undefined,
+      kyc: buildStoredKyc(parsed.kyc),
     });
 
     return ok(
@@ -324,7 +306,7 @@ export async function POST(
           monthlyOffDays: emp.monthlyOffDays,
           monthlyTargetHours: emp.monthlyTargetHours,
           salary: emp.salary,
-          kyc: emp.kyc,
+          kyc: serializeKyc(emp.kyc, { reveal: true }),
           computedSalary: computeSalary(emp.salary),
         },
       },

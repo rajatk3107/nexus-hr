@@ -2,11 +2,27 @@ import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { loginSchema } from '@/lib/validators';
-import { verifyPassword } from '@/lib/auth/password';
+import { hashPassword, verifyPassword } from '@/lib/auth/password';
+import {
+  assertNotRateLimited,
+  clearRateLimit,
+  getClientIp,
+  LOGIN_FAILURES_PER_ACCOUNT,
+  LOGIN_FAILURES_PER_IP,
+  recordRateLimitHit,
+} from '@/lib/rate-limit';
 import { issueSessionTokens, attachSessionResponse } from '@/lib/auth/session';
 import { OrganizationMembership, User } from '@/models';
 
 export const runtime = 'nodejs';
+
+// A real bcrypt hash (same cost as user hashes) compared against when the
+// email is unknown, so response time doesn't reveal which emails exist.
+let dummyHashPromise: Promise<string> | null = null;
+function getDummyHash() {
+  dummyHashPromise ??= hashPassword(crypto.randomUUID());
+  return dummyHashPromise;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,15 +31,25 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
-    const user = await User.findOne({ email: parsed.email });
-    if (!user) {
-      throw new HttpError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
-    }
+    const ip = getClientIp(req);
+    const accountKey = `login:account:${ip}:${parsed.email}`;
+    const ipKey = `login:ip:${ip}`;
+    await assertNotRateLimited(accountKey, LOGIN_FAILURES_PER_ACCOUNT);
+    await assertNotRateLimited(ipKey, LOGIN_FAILURES_PER_IP);
 
-    const valid = await verifyPassword(parsed.password, user.passwordHash);
-    if (!valid) {
+    const user = await User.findOne({ email: parsed.email });
+    const valid = await verifyPassword(
+      parsed.password,
+      user?.passwordHash ?? (await getDummyHash())
+    );
+    if (!user || !valid) {
+      await Promise.all([
+        recordRateLimitHit(accountKey, LOGIN_FAILURES_PER_ACCOUNT),
+        recordRateLimitHit(ipKey, LOGIN_FAILURES_PER_IP),
+      ]);
       throw new HttpError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
     }
+    await clearRateLimit(accountKey);
 
     const memberships = await OrganizationMembership.find({
       userId: user._id,

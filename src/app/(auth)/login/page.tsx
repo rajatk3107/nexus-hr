@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api-client';
 import { loginSchema } from '@/lib/validators/auth';
 import { getDefaultRouteForMembership, type AuthMembership } from '@/hooks/useAuth';
 import { useToast } from '@/components/Providers';
+import { getSafeNextPath } from '@/lib/safe-redirect';
 
 interface LoginResponse {
   user: { id: string; name: string; email: string };
@@ -82,7 +83,16 @@ export default function LoginPage() {
         return;
       }
 
-      const target = getDefaultRouteForMembership(data.memberships[0]);
+      // Return to the page that sent them to login, if it's a safe in-app
+      // page in an org they belong to; otherwise their default landing page.
+      const next = getSafeNextPath(
+        new URLSearchParams(window.location.search).get('next')
+      );
+      const nextOrgId = next?.split('/')[2];
+      const target =
+        next && data.memberships.some((m) => m.orgId === nextOrgId)
+          ? next
+          : getDefaultRouteForMembership(data.memberships[0]);
       showToast(`Welcome back, ${data.user.name}`);
       router.push(target);
       router.refresh();
@@ -126,7 +136,10 @@ export default function LoginPage() {
         {/* Login Card */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"
+            >
               {errorMsg}
             </div>
           )}
@@ -141,12 +154,15 @@ export default function LoginPage() {
               </label>
               <input
                 id="email"
+                name="email"
                 type="email"
+                autoComplete="username"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@company.com"
-                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
 
@@ -159,22 +175,24 @@ export default function LoginPage() {
               </label>
               <input
                 id="password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition shadow-sm"
+              className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             >
-              <LogIn className="w-4 h-4" />
-              {loading ? 'Signing in...' : 'Sign In'}
+              <LogIn aria-hidden="true" className="w-4 h-4" />
+              {loading ? 'Signing in…' : 'Sign In'}
             </button>
           </form>
         </div>
@@ -198,10 +216,10 @@ export default function LoginPage() {
                     key={acc.email}
                     type="button"
                     onClick={() => fillDemo(acc.email)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 flex items-center justify-between text-left transition"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 flex items-center justify-between text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <Icon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <Icon aria-hidden="true" className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-800 truncate">
                           {acc.label}

@@ -21,6 +21,7 @@ import {
 import { useOrg } from "@/components/layout/OrgContext";
 import { useToast } from "@/components/Providers";
 import { PageShimmerSkeleton } from "@/components/ui/Skeleton";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import {
   EmployeeSalaryModal,
   type EditableEmployee,
@@ -57,7 +58,7 @@ export default function PayrollPage() {
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: [
       "org",
       org.id,
@@ -136,6 +137,16 @@ export default function PayrollPage() {
         "error",
       );
     }
+  }
+
+  if (isError && !data) {
+    return (
+      <QueryErrorState
+        title="Could not load payroll"
+        error={error}
+        onRetry={() => refetch()}
+      />
+    );
   }
 
   if (isLoading || !data) {
@@ -218,7 +229,7 @@ export default function PayrollPage() {
                   if (e.target.value) setSelectedMonth(e.target.value);
                 }}
                 aria-label="Select payroll month"
-                className="bg-transparent focus:outline-none text-xs font-semibold"
+                className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold"
               />
             </div>
             <button
@@ -228,7 +239,7 @@ export default function PayrollPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-60"
             >
               <Calculator className="w-3.5 h-3.5" />
-              {isFetching ? 'Calculating...' : 'Calculate Salary'}
+              {isFetching ? 'Calculating…' : 'Calculate Salary'}
             </button>
           </div>
         </div>
@@ -304,7 +315,7 @@ export default function PayrollPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold shrink-0 disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
-              {savingPolicy ? "Saving..." : "Save as Org Default"}
+              {savingPolicy ? "Saving…" : "Save as Org Default"}
             </button>
           )}
         </div>

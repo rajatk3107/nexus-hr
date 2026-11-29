@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import Link, { useLinkStatus } from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
@@ -17,7 +17,6 @@ import {
   Menu,
   Plus,
   Receipt,
-  ShieldAlert,
   UserCheck,
   Users,
   Wallet,
@@ -33,6 +32,7 @@ import { RoleBadge } from '@/components/ui/BadgesAndModal';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { CreateOrgModal } from '@/components/modals/CreateOrgModal';
 import { OrgProvider } from './OrgContext';
+import { usePendingNavigation } from '@/hooks/usePendingNavigation';
 import { cn } from '@/lib/utils';
 
 function LinkPendingSpinner() {
@@ -237,6 +237,69 @@ function getPageHeaderMeta(
   return { title: 'NexusHR', subtitle: orgName };
 }
 
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+function subscribeDesktop(onChange: () => void) {
+  const mql = window.matchMedia(DESKTOP_QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+
+/** True on lg+ screens, where the sidebar is always visible. */
+function useIsDesktop() {
+  return useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(DESKTOP_QUERY).matches,
+    () => true
+  );
+}
+
+/**
+ * Where a member must be sent if they're on a page their role can't use,
+ * or null if the current page is fine. Computed during render so restricted
+ * pages never mount (and never fire API calls that 403).
+ */
+function getRoleRedirect(
+  membership: AuthMembership,
+  orgId: string,
+  pathname: string
+): string | null {
+  const isDeskPath = pathname.startsWith(`/org/${orgId}/desk`);
+  const isMePath = pathname.startsWith(`/org/${orgId}/me`);
+  const isOrgsPath = pathname.startsWith(`/org/${orgId}/orgs`);
+  switch (membership.role) {
+    case 'PUNCH_OPERATOR':
+      return isDeskPath ? null : `/org/${orgId}/desk`;
+    case 'EMPLOYEE':
+      return isMePath ? null : `/org/${orgId}/me/punch`;
+    case 'HR_ADMIN':
+    case 'PAYROLL_ADMIN':
+      return isOrgsPath || isDeskPath ? getDefaultRouteForMembership(membership) : null;
+    default:
+      return null;
+  }
+}
+
+function FullScreenStatus({ message }: { message: string }) {
+  return (
+    <div className="min-h-dvh bg-slate-50 flex items-center justify-center p-4">
+      <div className="flex flex-col items-center gap-3" role="status">
+        <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-center p-2 animate-pulse motion-reduce:animate-none">
+          <Image
+            src="/nexus-hr.svg"
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className="w-full h-full object-contain"
+          />
+        </div>
+        <p className="text-xs font-medium text-slate-500">{message}</p>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ orgId: string }>();
   const pathname = usePathname();
@@ -247,112 +310,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: me, isLoading, isError } = useAuthMe();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createOrgOpen, setCreateOrgOpen] = useState(false);
-  const [pendingHref, setPendingHref] = useState<string | null>(null);
-  const isTabNavigating = Boolean(pendingHref && pendingHref !== pathname);
+  const nav = usePendingNavigation(pathname);
+  const isTabNavigating = nav.isNavigating;
+  const isDesktop = useIsDesktop();
 
   const orgId = params?.orgId;
   const currentMembership = me?.memberships.find((m) => m.orgId === orgId);
 
-  // Route guard & redirects
-  useEffect(() => {
-    if (isLoading) return;
-    if (isError || !me) {
-      router.replace('/login');
-      return;
-    }
-    if (!currentMembership) {
-      if (me.memberships.length > 0) {
-        router.replace(getDefaultRouteForMembership(me.memberships[0]));
-      } else {
-        router.replace('/login');
-      }
-      return;
-    }
-
-    const role = currentMembership.role;
-    const isDeskPath = pathname.startsWith(`/org/${orgId}/desk`);
-    const isMePath = pathname.startsWith(`/org/${orgId}/me`);
-    const isOrgsPath = pathname.startsWith(`/org/${orgId}/orgs`);
-
-    if (role === 'PUNCH_OPERATOR' && !isDeskPath) {
-      router.replace(`/org/${orgId}/desk`);
-      return;
-    }
-    if (role === 'EMPLOYEE' && !isMePath) {
-      router.replace(`/org/${orgId}/me/punch`);
-      return;
-    }
-    if (
-      (role === 'HR_ADMIN' || role === 'PAYROLL_ADMIN') &&
-      (isOrgsPath || isDeskPath)
-    ) {
-      router.replace(getDefaultRouteForMembership(currentMembership));
-    }
-  }, [isLoading, isError, me, currentMembership, orgId, pathname, router]);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-center p-2 animate-pulse">
-            <Image
-              src="/nexus-hr.svg"
-              alt="NexusHR"
-              width={36}
-              height={36}
-              unoptimized
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <p className="text-xs font-medium text-slate-500">
-            Loading NexusHR workspace...
-          </p>
-        </div>
-      </div>
-    );
+  let redirectTo: string | null = null;
+  if (!isLoading) {
+    if (isError || !me) redirectTo = '/login';
+    else if (!currentMembership)
+      redirectTo =
+        me.memberships.length > 0
+          ? getDefaultRouteForMembership(me.memberships[0])
+          : '/login';
+    else if (orgId) redirectTo = getRoleRedirect(currentMembership, orgId, pathname);
   }
 
-  if (!me || !currentMembership) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-sm w-full text-center space-y-3">
-          <ShieldAlert className="w-8 h-8 text-rose-500 mx-auto" />
-          <div className="text-sm font-bold text-slate-900">
-            Redirecting...
-          </div>
-          <p className="text-xs text-slate-500">
-            Verifying your organization permissions.
-          </p>
-        </div>
-      </div>
-    );
+  useEffect(() => {
+    if (redirectTo && redirectTo !== pathname) router.replace(redirectTo);
+  }, [redirectTo, pathname, router]);
+
+  // Close the mobile drawer with Escape.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
+
+  if (isLoading) {
+    return <FullScreenStatus message="Loading NexusHR workspace…" />;
+  }
+
+  if (!me || !currentMembership || redirectTo) {
+    return <FullScreenStatus message="Checking your organization access…" />;
   }
 
   const role = currentMembership.role;
   const org = currentMembership.organization;
-
-  // Hard UI block if PUNCH_OPERATOR navigates to a restricted URL directly
-  if (role === 'PUNCH_OPERATOR' && !pathname.startsWith(`/org/${orgId}/desk`)) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white border border-rose-200 rounded-2xl p-6 max-w-sm w-full text-center space-y-3">
-          <Lock className="w-8 h-8 text-rose-600 mx-auto" />
-          <h2 className="text-sm font-bold text-slate-900">
-            Access Restricted (403)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Punch Desk Operators can only access the Punch Desk station.
-          </p>
-          <Link
-            href={`/org/${orgId}/desk`}
-            className="inline-flex px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold"
-          >
-            Return to Punch Desk
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   const isRestrictedDesk = role === 'PUNCH_OPERATOR';
   const canSwitchOrgs = !isRestrictedDesk && role !== 'EMPLOYEE';
@@ -371,7 +370,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const target = me?.memberships.find((m) => m.orgId === newOrgId);
     if (!target) return;
     const dest = getDefaultRouteForMembership(target);
-    if (dest !== pathname) setPendingHref(dest);
+    nav.start(dest);
     router.push(dest);
   }
 
@@ -398,10 +397,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         switchOrg,
       }}
     >
-      <div className="min-h-screen h-screen w-full bg-slate-50 flex overflow-hidden">
-        {/* Mobile/Tablet Drawer Backdrop */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[90] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold"
+      >
+        Skip to content
+      </a>
+      <div className="h-dvh w-full bg-slate-50 flex overflow-hidden">
+        {/* Mobile/Tablet Drawer Backdrop (Escape also closes the drawer) */}
         {drawerOpen && (
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-30 lg:hidden"
             onClick={() => setDrawerOpen(false)}
           />
@@ -409,6 +415,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Sidebar (persistent 260px on lg+, slide-out drawer below lg) */}
         <aside
+          id="app-sidebar"
+          aria-label="Sidebar"
+          // Off-screen on mobile when closed: keep it out of the tab order
+          inert={!isDesktop && !drawerOpen}
           className={cn(
             'fixed lg:static inset-y-0 left-0 z-40 w-[260px] shrink-0 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200',
             drawerOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
@@ -467,7 +477,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-label="Organization switcher"
                   value={org.id}
                   onChange={(e) => switchOrg(e.target.value)}
-                  className="w-full text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {me.memberships
                     .filter((m) => m.role !== 'PUNCH_OPERATOR')
@@ -502,15 +512,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
-              const pendingTarget = isTabNavigating && pendingHref === item.href;
+              const pendingTarget = nav.pendingHref === item.href;
               return (
                 <Link
                   key={item.id}
                   href={item.href}
                   onClick={() => {
                     setDrawerOpen(false);
-                    if (item.href !== pathname) setPendingHref(item.href);
+                    nav.start(item.href);
                   }}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
                     'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition',
                     active || pendingTarget
@@ -543,8 +554,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={`/org/${org.id}/desk`}
                   onClick={() => {
                     setDrawerOpen(false);
-                    const target = `/org/${org.id}/desk`;
-                    if (target !== pathname) setPendingHref(target);
+                    nav.start(`/org/${org.id}/desk`);
                   }}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
                 >
@@ -599,10 +609,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100"
+                className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 aria-label="Open menu"
+                aria-expanded={drawerOpen}
+                aria-controls="app-sidebar"
               >
-                <Menu className="w-5 h-5" />
+                <Menu aria-hidden="true" className="w-5 h-5" />
               </button>
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
@@ -656,9 +668,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Main Scrollable Canvas */}
           <main
+            id="main-content"
+            tabIndex={-1}
+            aria-busy={isTabNavigating}
             className={cn(
-              'flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 lg:p-6',
-              !isRestrictedDesk ? 'pb-24 md:pb-6' : 'pb-6'
+              'flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 lg:p-6 focus:outline-none',
+              !isRestrictedDesk
+                ? 'pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-6'
+                : 'pb-6'
             )}
           >
             {isTabNavigating ? <PageShimmerSkeleton /> : children}
@@ -668,20 +685,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {!isRestrictedDesk && (
             <nav
               aria-label="Mobile navigation"
-              className="md:hidden fixed bottom-0 left-0 right-0 h-[68px] bg-white/95 backdrop-blur-md border-t border-slate-200 z-20 px-1.5 pb-2 pt-1.5 flex justify-around items-center"
+              className="md:hidden fixed bottom-0 left-0 right-0 min-h-[68px] bg-white/95 backdrop-blur-md border-t border-slate-200 z-20 px-1.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-around items-center"
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href;
-                const pendingTarget =
-                  isTabNavigating && pendingHref === item.href;
+                const pendingTarget = nav.pendingHref === item.href;
                 return (
                   <Link
                     key={item.id}
                     href={item.href}
-                    onClick={() => {
-                      if (item.href !== pathname) setPendingHref(item.href);
-                    }}
+                    onClick={() => nav.start(item.href)}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
                       'flex-1 flex flex-col items-center justify-center gap-1 py-1 rounded-lg transition',
                       active || pendingTarget
@@ -690,9 +705,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     )}
                   >
                     {pendingTarget ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin motion-reduce:animate-none" />
                     ) : (
-                      <Icon className="w-5 h-5" />
+                      <Icon aria-hidden="true" className="w-5 h-5" />
                     )}
                     <span className="text-[10px] leading-none">
                       {item.short}
@@ -706,6 +721,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Create Organization Modal */}
         <CreateOrgModal
+          key={createOrgOpen ? 'open' : 'closed'}
           open={createOrgOpen}
           onClose={() => setCreateOrgOpen(false)}
           onCreated={async (newOrgId) => {

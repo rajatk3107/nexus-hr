@@ -11,7 +11,9 @@ import {
   computeLiveWorkedSec,
   useLiveTicker,
 } from '@/hooks/useLiveTicker';
-import { SourceBadge, StatusBadge } from '@/components/ui/BadgesAndModal';
+import { Modal, SourceBadge, StatusBadge } from '@/components/ui/BadgesAndModal';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import { canRevealKyc } from '@/lib/kyc-roles';
 import { useToast } from '@/components/Providers';
 import type { OrgSummary } from '@/hooks/useAuth';
 import type { OrgRole } from '@/models/OrganizationMembership';
@@ -84,7 +86,7 @@ export function EmployeeOverviewDrawer({
 }) {
   const { showToast } = useToast();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['org', org.id, 'employee', employeeId],
     queryFn: () =>
       apiFetch<EmployeeDetailResponse>(
@@ -108,6 +110,7 @@ export function EmployeeOverviewDrawer({
     userRole === 'SUPER_ADMIN' || userRole === 'PAYROLL_ADMIN';
   const canCorrectAttendance =
     userRole === 'SUPER_ADMIN' || userRole === 'HR_ADMIN';
+  const canDownloadKyc = canRevealKyc(userRole);
 
   const todayWorked = data
     ? computeLiveWorkedSec(data.live.sessions, nowMs)
@@ -141,27 +144,47 @@ export function EmployeeOverviewDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex justify-end"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Modal
+      open
+      onClose={onClose}
+      variant="drawer"
+      maxWidth="max-w-[560px]"
+      labelledBy={data ? 'employee-drawer-title' : undefined}
+      ariaLabel="Employee overview"
     >
-      <div className="w-full max-w-[560px] h-full bg-white flex flex-col shadow-2xl overflow-hidden">
-        {isLoading || !data ? (
+        {isError && !data ? (
           <div className="p-6 space-y-4">
-            <div className="flex justify-between items-center">
-              <div className="h-6 w-48 bg-slate-100 rounded animate-pulse" />
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-label="Close drawer"
               >
-                <X className="w-5 h-5" />
+                <X aria-hidden="true" className="w-5 h-5" />
               </button>
             </div>
-            <div className="h-24 bg-slate-100 rounded-2xl animate-pulse" />
-            <div className="h-40 bg-slate-100 rounded-2xl animate-pulse" />
+            <QueryErrorState
+              title="Could not load employee"
+              error={error}
+              onRetry={() => refetch()}
+            />
+          </div>
+        ) : isLoading || !data ? (
+          <div className="p-6 space-y-4" role="status" aria-label="Loading employee">
+            <div className="flex justify-between items-center">
+              <div className="h-6 w-48 bg-slate-100 rounded animate-pulse motion-reduce:animate-none" />
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                aria-label="Close drawer"
+              >
+                <X aria-hidden="true" className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="h-24 bg-slate-100 rounded-2xl animate-pulse motion-reduce:animate-none" />
+            <div className="h-40 bg-slate-100 rounded-2xl animate-pulse motion-reduce:animate-none" />
           </div>
         ) : (
           <>
@@ -173,9 +196,12 @@ export function EmployeeOverviewDrawer({
                   {data.employee.avatarInitials}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-900 truncate">
+                  <h2
+                    id="employee-drawer-title"
+                    className="text-sm font-bold text-slate-900 truncate"
+                  >
                     {data.employee.name}
-                  </div>
+                  </h2>
                   <div className="text-xs text-slate-500 truncate">
                     {data.employee.roleTitle} · {data.employee.code}
                   </div>
@@ -388,7 +414,11 @@ export function EmployeeOverviewDrawer({
                     <div className="font-mono font-semibold text-slate-900">
                       {data.employee.kyc?.aadhaarNumber || 'Not provided'}
                     </div>
-                    {data.employee.kyc?.aadhaarCard ? (
+                    {data.employee.kyc?.aadhaarCard && !canDownloadKyc ? (
+                      <div className="text-[11px] text-slate-500">
+                        Card on file
+                      </div>
+                    ) : data.employee.kyc?.aadhaarCard ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -419,7 +449,11 @@ export function EmployeeOverviewDrawer({
                     <div className="font-mono font-semibold text-slate-900">
                       {data.employee.kyc?.panNumber || 'Not provided'}
                     </div>
-                    {data.employee.kyc?.panCard ? (
+                    {data.employee.kyc?.panCard && !canDownloadKyc ? (
+                      <div className="text-[11px] text-slate-500">
+                        Card on file
+                      </div>
+                    ) : data.employee.kyc?.panCard ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -524,7 +558,6 @@ export function EmployeeOverviewDrawer({
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

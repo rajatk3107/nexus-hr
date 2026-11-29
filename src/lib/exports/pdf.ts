@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { computeSalary } from '@/lib/domain/salary';
+import { computeSalary, type MonthlySalaryEstimate } from '@/lib/domain/salary';
 import type { IEmployeeProfile, IOrganization } from '@/models';
 
 function pdfCurrencyPrefix(currency: string): string {
@@ -33,8 +33,19 @@ export async function generatePayslipPdf(params: {
   month: string;
   daysPresent: number;
   workedHours: number;
+  /** Attendance-based pay for the month (same figure the salary screen shows). */
+  salaryEstimate: MonthlySalaryEstimate;
+  isMonthInProgress?: boolean;
 }): Promise<Uint8Array> {
-  const { org, employee, month, daysPresent, workedHours } = params;
+  const {
+    org,
+    employee,
+    month,
+    daysPresent,
+    workedHours,
+    salaryEstimate: est,
+    isMonthInProgress = false,
+  } = params;
   const calc = computeSalary(employee.salary);
 
   const doc = await PDFDocument.create();
@@ -47,7 +58,6 @@ export async function generatePayslipPdf(params: {
   const slate400 = rgb(0.58, 0.639, 0.722);
   const slate100 = rgb(0.945, 0.961, 0.976);
   const indigo600 = rgb(0.31, 0.275, 0.898);
-  const emerald700 = rgb(0.016, 0.471, 0.341);
   const rose700 = rgb(0.745, 0.071, 0.235);
   const white = rgb(1, 1, 1);
 
@@ -323,7 +333,7 @@ export async function generatePayslipPdf(params: {
     color: slate100,
   });
 
-  page.drawText('NET MONTHLY TAKE-HOME PAY', {
+  page.drawText('STANDARD MONTHLY NET (FULL ATTENDANCE)', {
     x: margin + 16,
     y: y - 14,
     size: 9,
@@ -341,9 +351,50 @@ export async function generatePayslipPdf(params: {
   page.drawText(formatPdfMoney(calc.net, org.currency), {
     x: margin + width - 140,
     y: y - 22,
+    size: 13,
+    font: fontBold,
+    color: slate900,
+  });
+
+  y -= 66;
+
+  // Attendance-based payable amount (matches the in-app salary estimate)
+  page.drawRectangle({
+    x: margin,
+    y: y - 58,
+    width,
+    height: 70,
+    color: slate900,
+  });
+  page.drawText(sanitizePdfText(`NET PAYABLE FOR ${month}`), {
+    x: margin + 16,
+    y: y - 12,
+    size: 9,
+    font: fontBold,
+    color: rgb(0.647, 0.706, 0.988),
+  });
+  page.drawText(
+    sanitizePdfText(
+      `Worked ${est.workedHours.toFixed(1)}h of ${est.targetMonthHours.toFixed(1)}h target` +
+        (est.includeOvertime && est.overtimeHours > 0
+          ? ` | Overtime ${est.overtimeHours.toFixed(1)}h at ${est.overtimeMultiplier}x`
+          : '')
+    ),
+    { x: margin + 16, y: y - 28, size: 8.5, font: fontRegular, color: white }
+  );
+  page.drawText(
+    sanitizePdfText(
+      `Gross payable ${formatPdfMoney(est.estimatedGross, org.currency)}` +
+        (isMonthInProgress ? ' | Estimate: month in progress' : '')
+    ),
+    { x: margin + 16, y: y - 42, size: 8.5, font: fontRegular, color: rgb(0.8, 0.84, 0.9) }
+  );
+  page.drawText(formatPdfMoney(est.estimatedNet, org.currency), {
+    x: margin + width - 140,
+    y: y - 30,
     size: 16,
     font: fontBold,
-    color: emerald700,
+    color: rgb(0.431, 0.906, 0.718),
   });
 
   // Footer

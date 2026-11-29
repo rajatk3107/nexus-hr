@@ -100,7 +100,9 @@ const AttendanceDaySchema = new Schema<IAttendanceDay>(
     missingPunchFlag: { type: Boolean, default: false },
     correctionNote: { type: String },
   },
-  { timestamps: true }
+  // Versioned saves: two concurrent read-modify-save cycles on the same day
+  // (double tap, desk + self punch) can't both win.
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 // Compound unique index: one record per employee per day per org

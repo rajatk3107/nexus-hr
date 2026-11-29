@@ -18,6 +18,7 @@ import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { SourceBadge, StatusBadge } from '@/components/ui/BadgesAndModal';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import {
   PunchOutReasonModal,
   type BreakReasonOption,
@@ -83,7 +84,7 @@ export default function MePunchPage() {
 
   const queryKey = ['org', org.id, 'me', 'attendance'];
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey,
     queryFn: () =>
       apiFetch<MeAttendanceResponse>(`/api/orgs/${org.id}/me/attendance`),
@@ -198,11 +199,14 @@ export default function MePunchPage() {
 
   if (isError || !data) {
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-        {error instanceof Error
-          ? error.message
-          : 'No employee profile linked to your account in this organization.'}
-      </div>
+      <QueryErrorState
+        title="Could not load your punch portal"
+        error={
+          error ??
+          new Error('No employee profile linked to your account in this organization.')
+        }
+        onRetry={() => refetch()}
+      />
     );
   }
 

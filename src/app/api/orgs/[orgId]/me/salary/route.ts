@@ -2,16 +2,11 @@ import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
-import {
-  computeMonthlySalaryEstimate,
-  computeSalary,
-  getPreviousMonthKey,
-} from '@/lib/domain/salary';
-import {
-  deriveLiveDayMetrics,
-  flagPriorMissingPunchOuts,
-} from '@/lib/services/attendance.service';
+import { getPreviousMonthKey } from '@/lib/domain/salary';
+import { flagPriorMissingPunchOuts } from '@/lib/services/attendance.service';
+import { computeEmployeeMonthPay } from '@/lib/services/payroll.service';
 import { AttendanceDay, EmployeeProfile, type OrgRole } from '@/models';
+import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
 
@@ -58,45 +53,23 @@ export async function GET(
     const selectedMonth =
       periodParam === 'last_month'
         ? getPreviousMonthKey(currentMonth)
-        : monthParam && /^\d{4}-\d{2}$/.test(monthParam)
-        ? monthParam
-        : currentMonth;
+        : parseMonthParam(monthParam, currentMonth);
 
     await flagPriorMissingPunchOuts(orgId, todayKey, employee._id);
 
     const monthDays = await AttendanceDay.find({
       orgId,
       employeeId: employee._id,
-      dateKey: { $regex: `^${selectedMonth}` },
+      dateKey: monthDateKeyRange(selectedMonth),
     }).lean();
 
-    const todayDoc =
-      selectedMonth === currentMonth
-        ? monthDays.find((d) => d.dateKey === todayKey) || null
-        : null;
-    const live = deriveLiveDayMetrics(todayDoc, now);
-
-    const priorDays =
-      selectedMonth === currentMonth
-        ? monthDays.filter((d) => d.dateKey < todayKey)
-        : monthDays;
-    const priorWorkedSec = priorDays.reduce(
-      (acc, d) => acc + (d.totalWorkedSec || 0),
-      0
-    );
-    const totalWorkedSec =
-      priorWorkedSec +
-      (selectedMonth === currentMonth ? live.workedTodaySec : 0);
-
-    const computedSalary = computeSalary(employee.salary);
-    const salaryEstimate = computeMonthlySalaryEstimate({
+    const { computedSalary, salaryEstimate } = computeEmployeeMonthPay({
+      org,
+      employee,
+      monthDays,
       month: selectedMonth,
-      baseSalary: computedSalary,
-      dailyTargetHours: employee.dailyTargetHours,
-      monthlyOffDays: employee.monthlyOffDays ?? 4,
-      totalWorkedSec,
-      includeOvertime: org.includeOvertime ?? false,
-      overtimeMultiplier: org.overtimeMultiplier ?? 1,
+      todayKey,
+      now,
     });
 
     return ok({

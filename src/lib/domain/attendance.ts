@@ -190,3 +190,60 @@ export function isMissingPunchOut(
   if (dateKey >= todayKey) return false;
   return hasOpenSession(sessions);
 }
+
+/** Offset (ms) of `timeZone` from UTC at the given instant. */
+function getTimeZoneOffsetMs(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second')
+  );
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/**
+ * Convert a wall-clock date + time in `timeZone` (e.g. the org's timezone)
+ * to a UTC instant, independent of the browser's own timezone.
+ */
+export function zonedDateTimeToUtc(
+  dateKey: string,
+  time: string,
+  timeZone: string
+): Date {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  const tm = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!dm || !tm) {
+    throw new Error('Expected dateKey YYYY-MM-DD and time HH:mm');
+  }
+  const wallClockAsUtc = Date.UTC(
+    Number(dm[1]),
+    Number(dm[2]) - 1,
+    Number(dm[3]),
+    Number(tm[1]),
+    Number(tm[2])
+  );
+  // Two passes so instants right next to a DST change use the right offset.
+  let result = wallClockAsUtc - getTimeZoneOffsetMs(new Date(wallClockAsUtc), timeZone);
+  result = wallClockAsUtc - getTimeZoneOffsetMs(new Date(result), timeZone);
+  return new Date(result);
+}
+
+/** Shift a YYYY-MM-DD key by whole calendar days. */
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}

@@ -23,6 +23,7 @@ import {
 import { useOrg } from "@/components/layout/OrgContext";
 import { StatusBadge } from "@/components/ui/BadgesAndModal";
 import { PageShimmerSkeleton } from "@/components/ui/Skeleton";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { EmployeeOverviewDrawer } from "@/components/drawers/EmployeeOverviewDrawer";
 import {
   EmployeeSalaryModal,
@@ -104,7 +105,7 @@ export default function DashboardPage() {
     null,
   );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["org", org.id, "live-floor"],
     queryFn: () =>
       apiFetch<LiveFloorResponse>(`/api/orgs/${org.id}/live-floor`),
@@ -126,6 +127,16 @@ export default function DashboardPage() {
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ["org", org.id] });
+  }
+
+  if (isError && !data) {
+    return (
+      <QueryErrorState
+        title="Could not load the live floor"
+        error={error}
+        onRetry={() => refetch()}
+      />
+    );
   }
 
   if (isLoading || !data) {

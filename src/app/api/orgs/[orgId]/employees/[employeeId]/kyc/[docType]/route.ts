@@ -1,12 +1,15 @@
 import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, HttpError } from '@/lib/api-response';
-import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { KYC_REVEAL_ROLES, readKycDocument } from '@/lib/kyc';
 import { EmployeeProfile, type OrgRole } from '@/models';
 
 export const runtime = 'nodejs';
 
-const KYC_DOWNLOAD_ROLES: OrgRole[] = [...ALL_ADMIN_ROLES, 'EMPLOYEE'];
+// Identity documents: profile editors, plus the employee themself.
+// Payroll Admin does not need Aadhaar/PAN scans and is excluded.
+const KYC_DOWNLOAD_ROLES: OrgRole[] = [...KYC_REVEAL_ROLES, 'EMPLOYEE'];
 
 export async function GET(
   req: NextRequest,
@@ -57,25 +60,25 @@ export async function GET(
       throw new HttpError(404, 'Document not uploaded', 'DOC_NOT_FOUND');
     }
 
-    const commaIdx = doc.dataUrl.indexOf(',');
-    if (commaIdx === -1) {
+    const file = readKycDocument(doc);
+    if (!file) {
       throw new HttpError(500, 'Corrupted document data', 'INVALID_DATA');
     }
 
-    const base64 = doc.dataUrl.slice(commaIdx + 1);
-    const buffer = Buffer.from(base64, 'base64');
-    const safeName = doc.fileName.replace(/["\r\n]/g, '_');
-
+    const safeName = file.fileName.replace(/[^\w.\- ]/g, '_');
     const url = new URL(req.url);
     const disposition =
       url.searchParams.get('inline') === '1' ? 'inline' : 'attachment';
 
-    return new NextResponse(buffer, {
+    return new NextResponse(new Uint8Array(file.bytes), {
       status: 200,
       headers: {
-        'Content-Type': doc.mimeType || 'application/octet-stream',
+        'Content-Type': file.mimeType || 'application/octet-stream',
         'Content-Disposition': `${disposition}; filename="${safeName}"`,
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        // Even if opened inline, the document can't run scripts on our origin.
+        'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
       },
     });
   } catch (error) {

@@ -7,6 +7,7 @@ import {
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
 import { AttendanceDay, EmployeeProfile, type OrgRole } from '@/models';
+import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
 
@@ -46,14 +47,14 @@ export async function GET(
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
     const url = new URL(req.url);
-    const month = url.searchParams.get('month') || todayKey.slice(0, 7);
+    const month = parseMonthParam(url.searchParams.get('month'), todayKey.slice(0, 7));
 
     await flagPriorMissingPunchOuts(orgId, todayKey, employee._id);
 
     const monthDays = await AttendanceDay.find({
       orgId,
       employeeId: employee._id,
-      dateKey: { $regex: `^${month}` },
+      dateKey: monthDateKeyRange(month),
     })
       .sort({ dateKey: -1 })
       .lean();

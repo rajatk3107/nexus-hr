@@ -13,6 +13,7 @@ import {
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
 import {
@@ -75,7 +76,7 @@ export default function AttendancePage() {
     null
   );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['org', org.id, 'attendance', month],
     queryFn: () =>
       apiFetch<{ month: string; todayKey: string; records: AttendanceRecord[] }>(
@@ -133,7 +134,7 @@ export default function AttendancePage() {
               value={month}
               onChange={(e) => setMonth(e.target.value)}
               aria-label="Select month"
-              className="bg-transparent focus:outline-none text-xs font-semibold text-indigo-700"
+              className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold text-indigo-700"
             />
           </div>
           <button
@@ -146,7 +147,13 @@ export default function AttendancePage() {
         </div>
       </div>
 
-      {isLoading || !data ? (
+      {isError && !data ? (
+        <QueryErrorState
+          title="Could not load attendance"
+          error={error}
+          onRetry={() => refetch()}
+        />
+      ) : isLoading || !data ? (
         <div className="space-y-3">
           {[1, 2, 3].map((n) => (
             <ShimmerBlock
@@ -187,8 +194,9 @@ export default function AttendancePage() {
                 key={rec.employeeId}
                 className="bg-white border border-slate-200 rounded-2xl p-4 hover:border-indigo-300 transition"
               >
-                <div
-                  className="cursor-pointer"
+                <button
+                  type="button"
+                  className="block w-full text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   onClick={() => setDrawerEmpId(rec.employeeId)}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -262,12 +270,12 @@ export default function AttendancePage() {
                       </span>
                     </div>
                   </div>
-                </div>
+                </button>
 
                 {rec.missingDays.length > 0 && (
                   <div className="mt-3 pt-3 border-t border-rose-100 flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700">
-                      <AlertTriangle className="w-3.5 h-3.5" />
+                      <AlertTriangle aria-hidden="true" className="w-3.5 h-3.5" />
                       Missing Punch-Out on{' '}
                       {rec.missingDays.map((m) => m.dateKey).join(', ')}
                     </span>
@@ -284,7 +292,7 @@ export default function AttendancePage() {
                             inAt: m.inAt,
                           });
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
                       >
                         Resolve Missing Punch-Out
                       </button>

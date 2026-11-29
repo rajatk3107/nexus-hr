@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useToast } from '@/components/Providers';
 import { Modal } from '@/components/ui/BadgesAndModal';
+import { NumberInput } from '@/components/ui/NumberInput';
 
 const CURRENCIES = [
   { value: 'INR|₹|Asia/Kolkata', label: 'INR (₹)' },
@@ -70,13 +71,16 @@ export function CreateOrgModal({
     }
   }
 
+  const fieldClass =
+    'w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
+
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-lg">
+    <Modal open={open} onClose={onClose} maxWidth="max-w-lg" labelledBy="create-org-title">
       <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">
+          <h2 id="create-org-title" className="text-sm font-bold text-slate-900">
             Create New Organization
-          </h3>
+          </h2>
           <p className="text-xs text-slate-500">
             Set up a separate company workspace with its own currency &amp; policies.
           </p>
@@ -84,44 +88,53 @@ export function CreateOrgModal({
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+          aria-label="Close"
+          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          <X className="w-4 h-4" />
+          <X aria-hidden="true" className="w-4 h-4" />
         </button>
       </div>
       <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">
+          <label htmlFor="org-name" className="block font-semibold text-slate-700 mb-1">
             Organization Name *
           </label>
           <input
+            id="org-name"
+            name="name"
             required
+            autoComplete="organization"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Meridian Labs Pvt Ltd"
-            className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="e.g. Meridian Labs Pvt Ltd…"
+            className={fieldClass}
           />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="org-location" className="block font-semibold text-slate-700 mb-1">
               Location
             </label>
             <input
+              id="org-location"
+              name="location"
+              autoComplete="off"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Jaipur, IN"
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+              placeholder="e.g. Jaipur, IN…"
+              className={fieldClass}
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="org-currency" className="block font-semibold text-slate-700 mb-1">
               Currency &amp; Region
             </label>
             <select
+              id="org-currency"
+              name="currency"
               value={currencyChoice}
               onChange={(e) => setCurrencyChoice(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+              className={`${fieldClass} text-slate-700`}
             >
               {CURRENCIES.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -131,29 +144,33 @@ export function CreateOrgModal({
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="org-daily" className="block font-semibold text-slate-700 mb-1">
               Daily Target Hours
             </label>
-            <input
-              type="number"
+            <NumberInput
+              id="org-daily"
+              name="dailyTargetHours"
+              step="0.5"
               min={1}
               max={24}
               value={dailyTargetHours}
-              onChange={(e) => setDailyTargetHours(Number(e.target.value) || 8)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+              onValueChange={setDailyTargetHours}
+              className={fieldClass}
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="org-monthly" className="block font-semibold text-slate-700 mb-1">
               Monthly Target Hours
             </label>
-            <input
-              type="number"
+            <NumberInput
+              id="org-monthly"
+              name="monthlyTargetHours"
               min={1}
               max={744}
+              inputMode="numeric"
               value={monthlyTargetHours}
-              onChange={(e) => setMonthlyTargetHours(Number(e.target.value) || 176)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+              onValueChange={setMonthlyTargetHours}
+              className={fieldClass}
             />
           </div>
         </div>
@@ -161,16 +178,16 @@ export function CreateOrgModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={loading}
-            className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold"
+            className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
           >
-            {loading ? 'Creating...' : 'Create Workspace'}
+            {loading ? 'Creating…' : 'Create Workspace'}
           </button>
         </div>
       </form>

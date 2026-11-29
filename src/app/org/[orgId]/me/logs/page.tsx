@@ -11,12 +11,13 @@ import {
 } from '@/hooks/useLiveTicker';
 import { useOrg } from '@/components/layout/OrgContext';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import type { MeAttendanceResponse } from '../punch/page';
 
 export default function MeLogsPage() {
   const { org } = useOrg();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['org', org.id, 'me', 'attendance'],
     queryFn: () =>
       apiFetch<MeAttendanceResponse>(`/api/orgs/${org.id}/me/attendance`),
@@ -26,6 +27,16 @@ export default function MeLogsPage() {
   const nowMs = useLiveTicker(
     Boolean(data?.live.status === 'working' || data?.live.status === 'break')
   );
+
+  if (isError && !data) {
+    return (
+      <QueryErrorState
+        title="Could not load your hours"
+        error={error}
+        onRetry={() => refetch()}
+      />
+    );
+  }
 
   if (isLoading || !data) {
     return <PageShimmerSkeleton />;

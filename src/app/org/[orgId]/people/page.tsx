@@ -14,6 +14,7 @@ import {
 import { useOrg } from '@/components/layout/OrgContext';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { EmployeeOverviewDrawer } from '@/components/drawers/EmployeeOverviewDrawer';
 import {
   EmployeeSalaryModal,
@@ -67,7 +68,7 @@ export default function PeoplePage() {
     null
   );
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['org', org.id, 'employees'],
     queryFn: () =>
       apiFetch<{ employees: EmployeeListItem[] }>(
@@ -119,20 +120,23 @@ export default function PeoplePage() {
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           <div className="relative flex-1 min-w-[180px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search aria-hidden="true" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
+              type="search"
+              name="employee-search"
+              aria-label="Search employees"
+              autoComplete="off"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name, role, ID..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="Search name, role, ID…"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter by status"
-            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700"
+            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <option value="all">All Status</option>
             <option value="working">Working Now</option>
@@ -143,7 +147,7 @@ export default function PeoplePage() {
             value={deptFilter}
             onChange={(e) => setDeptFilter(e.target.value)}
             aria-label="Filter by department"
-            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700"
+            className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             {departments.map((d) => (
               <option key={d} value={d}>
@@ -161,13 +165,34 @@ export default function PeoplePage() {
             }}
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
           >
-            <UserPlus className="w-3.5 h-3.5" /> Add Employee
+            <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add Employee
           </button>
         )}
       </div>
 
-      {isLoading ? (
+      {isError && !data ? (
+        <QueryErrorState
+          title="Could not load employees"
+          error={error}
+          onRetry={() => refetch()}
+        />
+      ) : isLoading ? (
         <PageShimmerSkeleton />
+      ) : filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
+          <p className="text-sm font-semibold text-slate-800">
+            {(data?.employees.length ?? 0) === 0
+              ? `No employees in ${org.name} yet`
+              : 'No employees match these filters'}
+          </p>
+          <p className="text-xs text-slate-500">
+            {(data?.employees.length ?? 0) === 0
+              ? canAdd
+                ? 'Use Add Employee to create the first profile.'
+                : 'Ask an HR Admin to add employee profiles.'
+              : 'Try a different search term, status or department.'}
+          </p>
+        </div>
       ) : (
         <>
           {/* Desktop Table */}
@@ -195,25 +220,27 @@ export default function PeoplePage() {
 
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 transition">
-                      <td
-                        className="py-3 px-4 cursor-pointer"
-                        onClick={() => setDrawerEmpId(emp.id)}
-                      >
-                        <div className="flex items-center gap-3">
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => setDrawerEmpId(emp.id)}
+                          className="flex items-center gap-3 text-left rounded-lg min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
                           <div
+                            aria-hidden="true"
                             className={`w-9 h-9 rounded-full ${emp.avatarColor} font-bold flex items-center justify-center shrink-0`}
                           >
                             {emp.avatarInitials}
                           </div>
-                          <div>
-                            <div className="font-semibold text-slate-900">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
                               {emp.name}
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {emp.roleTitle} · {emp.code}
                             </div>
                           </div>
-                        </div>
+                        </button>
                       </td>
                       <td className="py-3 px-4">
                         <StatusBadge

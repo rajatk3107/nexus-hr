@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeKycMime, validateKycDataUrl } from '@/lib/kyc';
 
 // ─── Employee Schemas ────────────────────────────────────────────────
 
@@ -21,35 +22,45 @@ export const salaryStructureSchema = z.object({
   deductions: z.array(salaryDeductionSchema).default([]),
 });
 
-export const kycDocumentSchema = z.object({
-  fileName: z.string().min(1).max(255),
-  mimeType: z
-    .string()
-    .refine(
-      (m) => /^image\/(png|jpeg|jpg|webp)$|^application\/pdf$/i.test(m),
-      'Only PNG, JPG, WEBP, or PDF files are supported'
-    ),
-  dataUrl: z
-    .string()
-    .max(2_200_000, 'Uploaded file must be 1.5 MB or smaller')
-    .refine((d) => d.startsWith('data:'), 'Invalid file data'),
-  uploadedAt: z.string().optional(),
-});
+export const kycDocumentSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(255),
+    mimeType: z
+      .string()
+      .refine(
+        (m) => /^image\/(png|jpeg|jpg|webp)$|^application\/pdf$/i.test(m),
+        'Only PNG, JPG, WEBP, or PDF files are supported'
+      )
+      .transform(normalizeKycMime),
+    dataUrl: z
+      .string()
+      .max(2_200_000, 'Uploaded file must be 1.5 MB or smaller'),
+  })
+  .superRefine((doc, ctx) => {
+    const problem = validateKycDataUrl(doc.mimeType, doc.dataUrl);
+    if (problem) {
+      ctx.addIssue({ code: 'custom', path: ['dataUrl'], message: problem });
+    }
+  });
 
+/**
+ * KYC update payload. Omitted fields keep their stored value; documents
+ * set to `null` are removed; empty strings clear an ID number.
+ */
 export const employeeKycSchema = z.object({
   aadhaarNumber: z
     .string()
-    .trim()
-    .max(20, 'Aadhaar number is too long')
-    .optional()
-    .default(''),
+    .transform((v) => v.replace(/[\s-]/g, ''))
+    .refine((v) => v === '' || /^\d{12}$/.test(v), 'Aadhaar number must be 12 digits')
+    .optional(),
   panNumber: z
     .string()
-    .trim()
-    .max(20, 'PAN number is too long')
-    .transform((v) => v.toUpperCase())
-    .optional()
-    .default(''),
+    .transform((v) => v.trim().toUpperCase())
+    .refine(
+      (v) => v === '' || /^[A-Z]{5}\d{4}[A-Z]$/.test(v),
+      'PAN must look like ABCDE1234F'
+    )
+    .optional(),
   aadhaarCard: kycDocumentSchema.nullable().optional(),
   panCard: kycDocumentSchema.nullable().optional(),
 });

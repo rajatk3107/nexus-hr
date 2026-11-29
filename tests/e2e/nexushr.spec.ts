@@ -153,6 +153,8 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     // Resolve seeded Missing Punch-Out (Kabir Verma) from Dashboard Alert Banner
     await expect(page.getByText(/Missing Punch-Out Alert/i)).toBeVisible();
     await page.getByRole('button', { name: /Resolve Now/i }).click();
+    // A real note is required for the audit trail (no pre-filled text)
+    await page.getByLabel('Admin Correction Note *').fill('Confirmed 18:00 finish with Kabir');
     await page.getByRole('button', { name: /Save Correction/i }).click();
     await expect(page.getByText(/Missing Punch-Out Alert/i)).toHaveCount(0);
 

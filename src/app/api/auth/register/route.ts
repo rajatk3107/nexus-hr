@@ -4,6 +4,12 @@ import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { registerSchema } from '@/lib/validators';
 import { hashPassword } from '@/lib/auth/password';
 import { issueSessionTokens, attachSessionResponse } from '@/lib/auth/session';
+import {
+  assertNotRateLimited,
+  getClientIp,
+  recordRateLimitHit,
+  REGISTRATIONS_PER_IP,
+} from '@/lib/rate-limit';
 import { slugify } from '@/lib/utils';
 import {
   Organization,
@@ -19,6 +25,10 @@ export async function POST(req: NextRequest) {
     const parsed = registerSchema.parse(body);
 
     await connectDB();
+
+    const registerKey = `register:ip:${getClientIp(req)}`;
+    await assertNotRateLimited(registerKey, REGISTRATIONS_PER_IP);
+    await recordRateLimitHit(registerKey, REGISTRATIONS_PER_IP);
 
     const existingUser = await User.findOne({ email: parsed.email });
     if (existingUser) {

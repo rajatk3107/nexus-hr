@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidIanaTimezone } from './auth';
+import { isValidIanaTimezone, strongPasswordSchema } from './auth';
 
 // ─── Organization Schemas ────────────────────────────────────────────
 
@@ -27,10 +27,11 @@ export const updateOrgPolicySchema = z.object({
 });
 
 export const addMemberSchema = z.object({
-  email: z.string().email().max(255).transform((v) => v.toLowerCase().trim()),
-  name: z.string().min(2).max(200),
+  email: z.string().trim().email().max(255).transform((v) => v.toLowerCase()),
+  name: z.string().trim().min(2).max(200),
   role: z.enum(['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'PUNCH_OPERATOR']),
-  password: z.string().min(8).max(128).optional(),
+  // Required when the email has no account yet (enforced in the route).
+  password: strongPasswordSchema.optional(),
 });
 
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;

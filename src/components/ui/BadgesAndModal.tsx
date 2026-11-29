@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { useDialogBehavior } from '@/hooks/useDialogBehavior';
 
 export function StatusBadge({
   status,
@@ -88,29 +89,66 @@ export function SourceBadge({
   return null;
 }
 
-export function Modal({
-  open,
-  onClose,
-  children,
-  maxWidth = 'max-w-[760px]',
-}: {
+interface ModalProps {
   open: boolean;
   onClose: () => void;
   children: React.ReactNode;
   maxWidth?: string;
-}) {
-  if (!open) return null;
+  /** id of the element that titles the dialog (for screen readers). */
+  labelledBy?: string;
+  /** Accessible name when there is no visible title element. */
+  ariaLabel?: string;
+  /** Set false for forms where a stray click must not discard input. */
+  closeOnBackdrop?: boolean;
+  /** `center` = dialog / bottom sheet, `drawer` = right-side panel. */
+  variant?: 'center' | 'drawer';
+  /** Use `alertdialog` for confirmations that interrupt the user. */
+  role?: 'dialog' | 'alertdialog';
+}
+
+export function Modal(props: ModalProps) {
+  if (!props.open) return null;
+  return <ModalSurface {...props} />;
+}
+
+function ModalSurface({
+  onClose,
+  children,
+  maxWidth = 'max-w-[760px]',
+  labelledBy,
+  ariaLabel,
+  closeOnBackdrop = true,
+  variant = 'center',
+  role = 'dialog',
+}: ModalProps) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  useDialogBehavior(panelRef, true, onClose);
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
+      data-testid="modal-backdrop"
+      className={cn(
+        'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex overscroll-contain',
+        variant === 'drawer'
+          ? 'justify-end'
+          : 'items-end md:items-center justify-center md:p-4'
+      )}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={panelRef}
+        role={role}
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        aria-label={labelledBy ? undefined : ariaLabel}
+        tabIndex={-1}
         className={cn(
-          'w-full bg-white flex flex-col overflow-hidden shadow-2xl',
-          'rounded-t-[20px] md:rounded-2xl max-h-[92vh] md:max-h-[90vh]',
+          'w-full bg-white flex flex-col overflow-hidden shadow-2xl focus:outline-none overscroll-contain',
+          variant === 'drawer'
+            ? 'h-full'
+            : 'rounded-t-[20px] md:rounded-2xl max-h-[92dvh] md:max-h-[90dvh] pb-[env(safe-area-inset-bottom)] md:pb-0',
           maxWidth
         )}
       >

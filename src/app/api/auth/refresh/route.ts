@@ -11,6 +11,9 @@ import { RefreshSession, User } from '@/models';
 
 export const runtime = 'nodejs';
 
+/** Window in which a duplicate refresh is treated as a benign race. */
+const ROTATION_GRACE_MS = 30_000;
+
 export async function POST(req: NextRequest) {
   try {
     const refreshToken = req.cookies.get(REFRESH_COOKIE_NAME)?.value;
@@ -31,17 +34,42 @@ export async function POST(req: NextRequest) {
     await connectDB();
 
     const tokenHash = hashToken(refreshToken);
-    const session = await RefreshSession.findOne({
-      tokenHash,
-      userId: payload.sub,
-    });
+    const now = new Date();
 
-    if (!session || session.revokedAt || session.expiresAt < new Date()) {
-      // Reuse detection: if token was already revoked, revoke all sessions for this user
-      if (session?.revokedAt) {
+    // Atomically claim the session: only one concurrent request can rotate it.
+    const session = await RefreshSession.findOneAndUpdate(
+      {
+        tokenHash,
+        userId: payload.sub,
+        revokedAt: null,
+        expiresAt: { $gt: now },
+      },
+      { $set: { revokedAt: now } }
+    );
+
+    if (!session) {
+      const previous = await RefreshSession.findOne({
+        tokenHash,
+        userId: payload.sub,
+      });
+      const rotatedRecently =
+        previous?.revokedAt &&
+        now.getTime() - new Date(previous.revokedAt).getTime() <=
+          ROTATION_GRACE_MS;
+
+      if (rotatedRecently) {
+        // A parallel request (another tab) just rotated this token. Its new
+        // cookies are already on their way, so don't clear them here.
+        return handleApiError(
+          new HttpError(401, 'Session was just refreshed', 'REFRESH_RACE')
+        );
+      }
+
+      // Reuse of an old, rotated token: assume theft, revoke every session.
+      if (previous?.revokedAt) {
         await RefreshSession.updateMany(
           { userId: payload.sub, revokedAt: null },
-          { $set: { revokedAt: new Date() } }
+          { $set: { revokedAt: now } }
         );
       }
       const res = handleApiError(
@@ -57,10 +85,6 @@ export async function POST(req: NextRequest) {
       );
       return clearAuthCookies(res);
     }
-
-    // Rotate: revoke old refresh session and issue new pair
-    session.revokedAt = new Date();
-    await session.save();
 
     const tokens = await issueSessionTokens(user);
     const res = ok({ refreshed: true });

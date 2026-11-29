@@ -9,6 +9,7 @@ import { useLiveTicker } from '@/hooks/useLiveTicker';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
 import {
   PunchOutReasonModal,
@@ -61,7 +62,7 @@ export default function PunchDeskPage() {
 
   const queryKey = ['org', org.id, 'desk', 'roster'];
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey,
     queryFn: () =>
       apiFetch<DeskRosterResponse>(`/api/orgs/${org.id}/desk/roster`),
@@ -287,11 +288,14 @@ export default function PunchDeskPage() {
         <div className="relative w-full sm:w-64">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
-            type="text"
+            type="search"
+            name="desk-search"
+            aria-label="Search employees"
+            autoComplete="off"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, code, dept..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Search name, code, dept…"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
         </div>
       </div>
@@ -299,7 +303,13 @@ export default function PunchDeskPage() {
       {/* Split Grid: Employee Roster + Recent Desk Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
         <div className="space-y-2.5">
-          {isLoading ? (
+          {isError && !data ? (
+            <QueryErrorState
+              title="Could not load the roster"
+              error={error}
+              onRetry={() => refetch()}
+            />
+          ) : isLoading ? (
             <div className="space-y-2.5">
               {[1, 2, 3, 4].map((n) => (
                 <ShimmerBlock

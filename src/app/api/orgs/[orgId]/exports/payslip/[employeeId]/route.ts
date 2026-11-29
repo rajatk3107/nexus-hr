@@ -4,7 +4,9 @@ import { handleApiError, HttpError } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { generatePayslipPdf } from '@/lib/exports/pdf';
+import { computeEmployeeMonthPay } from '@/lib/services/payroll.service';
 import { AttendanceDay, EmployeeProfile, type IEmployeeProfile, type OrgRole } from '@/models';
+import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
 
@@ -55,27 +57,35 @@ export async function GET(
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
     const url = new URL(req.url);
-    const month = url.searchParams.get('month') || todayKey.slice(0, 7);
+    const month = parseMonthParam(url.searchParams.get('month'), todayKey.slice(0, 7));
 
     const monthDays = await AttendanceDay.find({
       orgId,
       employeeId: employee._id,
-      dateKey: { $regex: `^${month}` },
+      dateKey: monthDateKeyRange(month),
     }).lean();
 
-    const daysPresent = monthDays.filter((d) => d.sessions.length > 0).length;
-    const workedHours =
-      monthDays.reduce((acc, d) => acc + (d.totalWorkedSec || 0), 0) / 3600;
+    const pay = computeEmployeeMonthPay({
+      org,
+      employee,
+      monthDays,
+      month,
+      todayKey,
+      now,
+    });
 
     const pdfBytes = await generatePayslipPdf({
       org,
       employee: employee as unknown as IEmployeeProfile,
       month,
-      daysPresent,
-      workedHours,
+      daysPresent: pay.daysPresent,
+      workedHours: pay.totalWorkedSec / 3600,
+      salaryEstimate: pay.salaryEstimate,
+      isMonthInProgress: month === todayKey.slice(0, 7),
     });
 
-    const filename = `payslip-${employee.code}-${month}.pdf`;
+    const safeCode = employee.code.replace(/[^\w.-]/g, '_');
+    const filename = `payslip-${safeCode}-${month}.pdf`;
 
     return new NextResponse(Buffer.from(pdfBytes), {
       status: 200,

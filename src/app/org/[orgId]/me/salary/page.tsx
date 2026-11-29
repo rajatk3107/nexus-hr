@@ -14,6 +14,7 @@ import {
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
 
 interface MeSalaryResponse {
   month: string;
@@ -47,7 +48,7 @@ export default function MeSalaryPage() {
   const lastMonth = getPreviousMonthKey(currentMonth);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['org', org.id, 'me', 'salary', selectedMonth],
     queryFn: () =>
       apiFetch<MeSalaryResponse>(
@@ -64,6 +65,16 @@ export default function MeSalaryPage() {
         org.symbol,
         org.currency
       )}`
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <QueryErrorState
+        title="Could not load your salary"
+        error={error}
+        onRetry={() => refetch()}
+      />
     );
   }
 
@@ -130,7 +141,7 @@ export default function MeSalaryPage() {
                 if (e.target.value) setSelectedMonth(e.target.value);
               }}
               aria-label="Select salary month"
-              className="bg-transparent focus:outline-none text-xs font-semibold"
+              className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold"
             />
           </div>
           <button
@@ -140,7 +151,7 @@ export default function MeSalaryPage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-60"
           >
             <Calculator className="w-3.5 h-3.5" />
-            {isFetching ? 'Calculating...' : 'Calculate Salary'}
+            {isFetching ? 'Calculating…' : 'Calculate Salary'}
           </button>
         </div>
       </div>

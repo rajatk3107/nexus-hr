@@ -56,12 +56,12 @@ export function PunchOutReasonModal({
   onSelect: (reason: BreakReasonOption) => void;
 }) {
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-md">
+    <Modal open={open} onClose={onClose} maxWidth="max-w-md" labelledBy="punch-out-reason-title">
       <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">
+          <h2 id="punch-out-reason-title" className="text-sm font-bold text-slate-900">
             Select Punch-Out Reason{employeeName ? ` — ${employeeName}` : ''}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-500">
             You can punch back in anytime today.
           </p>
@@ -72,7 +72,7 @@ export function PunchOutReasonModal({
           className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
           aria-label="Close"
         >
-          <X className="w-4 h-4" />
+          <X aria-hidden="true" className="w-4 h-4" />
         </button>
       </div>
       <div className="p-4 space-y-2.5">
@@ -93,7 +93,7 @@ export function PunchOutReasonModal({
                     : 'bg-amber-50 text-amber-700'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon aria-hidden="true" className="w-4 h-4" />
               </div>
               <div>
                 <div className="text-xs font-bold text-slate-900">{r.label}</div>

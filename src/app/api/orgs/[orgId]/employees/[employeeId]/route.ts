@@ -8,9 +8,11 @@ import {
   deriveLiveDayMetrics,
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
+import { buildStoredKyc, canRevealKyc, serializeKyc } from '@/lib/kyc';
 import { getInitials } from '@/lib/utils';
 import { updateEmployeeSchema } from '@/lib/validators';
 import { AttendanceDay, EmployeeProfile } from '@/models';
+import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
 
@@ -20,7 +22,11 @@ export async function GET(
 ) {
   try {
     const { orgId, employeeId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, ALL_ADMIN_ROLES);
+    const { org, membership } = await requireOrgMembership(
+      req,
+      orgId,
+      ALL_ADMIN_ROLES
+    );
 
     if (!mongoose.Types.ObjectId.isValid(employeeId)) {
       throw new HttpError(400, 'Invalid employee ID', 'INVALID_ID');
@@ -29,7 +35,9 @@ export async function GET(
     const employee = await EmployeeProfile.findOne({
       _id: employeeId,
       orgId,
-    }).lean();
+    })
+      .select('-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl')
+      .lean();
     if (!employee) {
       throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
     }
@@ -37,14 +45,14 @@ export async function GET(
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
     const url = new URL(req.url);
-    const month = url.searchParams.get('month') || todayKey.slice(0, 7);
+    const month = parseMonthParam(url.searchParams.get('month'), todayKey.slice(0, 7));
 
     await flagPriorMissingPunchOuts(orgId, todayKey, employee._id);
 
     const monthDays = await AttendanceDay.find({
       orgId,
       employeeId: employee._id,
-      dateKey: { $regex: `^${month}` },
+      dateKey: monthDateKeyRange(month),
     })
       .sort({ dateKey: -1 })
       .lean();
@@ -107,12 +115,9 @@ export async function GET(
         monthlyTargetHours: employee.monthlyTargetHours,
         isActive: employee.isActive,
         salary: employee.salary,
-        kyc: employee.kyc || {
-          aadhaarNumber: '',
-          panNumber: '',
-          aadhaarCard: null,
-          panCard: null,
-        },
+        kyc: serializeKyc(employee.kyc, {
+          reveal: canRevealKyc(membership.role),
+        }),
         computedSalary: computeSalary(employee.salary),
       },
       live,
@@ -187,30 +192,7 @@ export async function PATCH(
         employee.monthlyTargetHours = parsed.monthlyTargetHours;
       if (parsed.isActive !== undefined) employee.isActive = parsed.isActive;
       if (parsed.kyc !== undefined) {
-        employee.kyc = {
-          aadhaarNumber: parsed.kyc.aadhaarNumber ?? '',
-          panNumber: parsed.kyc.panNumber ?? '',
-          aadhaarCard: parsed.kyc.aadhaarCard
-            ? {
-                fileName: parsed.kyc.aadhaarCard.fileName,
-                mimeType: parsed.kyc.aadhaarCard.mimeType,
-                dataUrl: parsed.kyc.aadhaarCard.dataUrl,
-                uploadedAt: parsed.kyc.aadhaarCard.uploadedAt
-                  ? new Date(parsed.kyc.aadhaarCard.uploadedAt)
-                  : new Date(),
-              }
-            : null,
-          panCard: parsed.kyc.panCard
-            ? {
-                fileName: parsed.kyc.panCard.fileName,
-                mimeType: parsed.kyc.panCard.mimeType,
-                dataUrl: parsed.kyc.panCard.dataUrl,
-                uploadedAt: parsed.kyc.panCard.uploadedAt
-                  ? new Date(parsed.kyc.panCard.uploadedAt)
-                  : new Date(),
-              }
-            : null,
-        };
+        employee.kyc = buildStoredKyc(parsed.kyc, employee.kyc);
       }
     }
 
@@ -242,12 +224,9 @@ export async function PATCH(
         monthlyTargetHours: employee.monthlyTargetHours,
         isActive: employee.isActive,
         salary: employee.salary,
-        kyc: employee.kyc || {
-          aadhaarNumber: '',
-          panNumber: '',
-          aadhaarCard: null,
-          panCard: null,
-        },
+        kyc: serializeKyc(employee.kyc, {
+          reveal: canRevealKyc(membership.role),
+        }),
         computedSalary: computeSalary(employee.salary),
       },
     });

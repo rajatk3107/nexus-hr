@@ -1,7 +1,7 @@
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   const str = String(value ?? '');
   // Guard against spreadsheet formula injection
-  const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   if (/[",\n\r]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }

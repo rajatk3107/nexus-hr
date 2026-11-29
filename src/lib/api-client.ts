@@ -21,7 +21,13 @@ async function tryRefreshToken(): Promise<boolean> {
       method: 'POST',
       credentials: 'include',
     })
-      .then((r) => r.ok)
+      .then(async (r) => {
+        if (r.ok) return true;
+        // Another tab rotated the token a moment ago; the browser already
+        // holds the fresh cookies, so retrying the original request works.
+        const json = await r.json().catch(() => null);
+        return json?.error?.code === 'REFRESH_RACE';
+      })
       .catch(() => false)
       .finally(() => {
         refreshPromise = null;

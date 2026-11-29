@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { seedDatabase } from './seed-data';
+import { checkSeedTarget } from './seed-guard';
 
 // Load .env.local if running standalone via tsx
 import fs from 'fs';
@@ -24,6 +25,16 @@ if (fs.existsSync(envPath)) {
 
 if (!process.env.MONGODB_URI) {
   process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/nexushr';
+}
+
+const guard = checkSeedTarget({
+  uri: process.env.MONGODB_URI,
+  nodeEnv: process.env.NODE_ENV,
+  force: process.argv.includes('--force'),
+});
+if (!guard.allowed) {
+  console.error(guard.reason);
+  process.exit(1);
 }
 
 seedDatabase()

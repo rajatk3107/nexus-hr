@@ -10,6 +10,7 @@ import {
   type SessionData,
 } from '@/lib/domain/attendance';
 import {
+  AttendanceCorrectionLog,
   AttendanceDay,
   DeskAuditLog,
   EmployeeProfile,
@@ -23,11 +24,21 @@ import {
  * Flag any prior-day AttendanceDay records (dateKey < todayKey) that still
  * have an open session (outAt === null) as MISSING_PUNCH_OUT.
  */
+/**
+ * orgId → last todayKey for which the org-wide flagging already ran in this
+ * process. Within one day the set of candidates can only shrink (new open
+ * sessions are always dated today), so re-running it on every poll is waste.
+ */
+const flaggedOrgDays = new Map<string, string>();
+
 export async function flagPriorMissingPunchOuts(
   orgId: string | mongoose.Types.ObjectId,
   todayKey: string,
   employeeId?: string | mongoose.Types.ObjectId
 ): Promise<void> {
+  const orgKey = orgId.toString();
+  if (flaggedOrgDays.get(orgKey) === todayKey) return;
+
   const query: Record<string, unknown> = {
     orgId,
     dateKey: { $lt: todayKey },
@@ -44,6 +55,34 @@ export async function flagPriorMissingPunchOuts(
       dayStatus: 'MISSING_PUNCH_OUT',
     },
   });
+
+  if (!employeeId) {
+    flaggedOrgDays.set(orgKey, todayKey);
+  }
+}
+
+const MAX_SESSION_MS = 24 * 3600 * 1000;
+
+function isConcurrentWriteError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { name?: string; code?: number };
+  return e.name === 'VersionError' || e.code === 11000;
+}
+
+/** Save an attendance day, mapping lost write races to a clean 409. */
+async function saveDay(day: IAttendanceDay) {
+  try {
+    await day.save();
+  } catch (error) {
+    if (isConcurrentWriteError(error)) {
+      throw new HttpError(
+        409,
+        'Another punch for this employee was just recorded. Refresh and try again.',
+        'CONCURRENT_UPDATE'
+      );
+    }
+    throw error;
+  }
 }
 
 function toSessionData(sessions: IAttendanceDay['sessions']): SessionData[] {
@@ -143,7 +182,7 @@ export async function performPunchIn(params: {
   day.totalUnavailableSec = totals.totalUnavailableSec;
   day.dayStatus = 'WORKING';
 
-  await day.save();
+  await saveDay(day);
 
   if (source === 'DESK') {
     await DeskAuditLog.create({
@@ -220,7 +259,7 @@ export async function performPunchOut(params: {
   day.totalUnavailableSec = totals.totalUnavailableSec;
   day.dayStatus = breakReason === 'End of Shift' ? 'CLOCKED_OUT' : 'BREAK';
 
-  await day.save();
+  await saveDay(day);
 
   if (source === 'DESK') {
     await DeskAuditLog.create({
@@ -273,6 +312,32 @@ export async function correctAttendanceDay(params: {
       'INVALID_OUT_TIME'
     );
   }
+  if (outAt.getTime() > Date.now()) {
+    throw new HttpError(
+      400,
+      'Correction punch-out time cannot be in the future',
+      'INVALID_OUT_TIME'
+    );
+  }
+  if (outAt.getTime() - inTime.getTime() > MAX_SESSION_MS) {
+    throw new HttpError(
+      400,
+      'A single session cannot be longer than 24 hours',
+      'INVALID_OUT_TIME'
+    );
+  }
+  const targetIdx = day.sessions.indexOf(targetSession);
+  const nextSession = day.sessions[targetIdx + 1];
+  if (nextSession && outAt.getTime() > new Date(nextSession.inAt).getTime()) {
+    throw new HttpError(
+      400,
+      'Correction punch-out time overlaps the next punch-in of the day',
+      'INVALID_OUT_TIME'
+    );
+  }
+
+  const previousOutAt = targetSession.outAt ? new Date(targetSession.outAt) : null;
+  const previousBreakReason = targetSession.breakReason ?? null;
 
   targetSession.outAt = outAt;
   targetSession.breakReason = breakReason;
@@ -306,7 +371,22 @@ export async function correctAttendanceDay(params: {
   }
   day.correctionNote = correctionNote.trim();
 
-  await day.save();
+  await saveDay(day);
+
+  await AttendanceCorrectionLog.create({
+    orgId: day.orgId,
+    dayId: day._id,
+    employeeId: day.employeeId,
+    dateKey: day.dateKey,
+    sessionId,
+    adminUserId: new mongoose.Types.ObjectId(adminUserId),
+    previousOutAt,
+    newOutAt: outAt,
+    previousBreakReason,
+    newBreakReason: breakReason,
+    note: correctionNote.trim(),
+  });
+
   return day;
 }
 

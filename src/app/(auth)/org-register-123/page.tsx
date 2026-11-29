@@ -111,7 +111,10 @@ export default function RegisterPage() {
 
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700"
+            >
               {errorMsg}
             </div>
           )}
@@ -119,55 +122,55 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-name" className="block font-semibold text-slate-700 mb-1">
                   Your Full Name *
                 </label>
-                <input
+                <input id="reg-name" name="name" autoComplete="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Rohan Mehta"
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="e.g. Rohan Mehta…"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-email" className="block font-semibold text-slate-700 mb-1">
                   Work Email *
                 </label>
-                <input
+                <input id="reg-email" name="email" autoComplete="email" spellCheck={false}
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="rohan@company.com"
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
+              <label htmlFor="reg-password" className="block font-semibold text-slate-700 mb-1">
                 Password * (8+ chars, upper, lower, number)
               </label>
               <div className="relative">
-                <input
+                <input id="reg-password" name="password" autoComplete="new-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password123!"
-                  className="w-full pl-3 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="At least 8 characters…"
+                  className="w-full pl-3 pr-10 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
+                    <EyeOff aria-hidden="true" className="w-4 h-4" />
                   ) : (
-                    <Eye className="w-4 h-4" />
+                    <Eye aria-hidden="true" className="w-4 h-4" />
                   )}
                 </button>
               </div>
@@ -175,33 +178,33 @@ export default function RegisterPage() {
 
             <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-org" className="block font-semibold text-slate-700 mb-1">
                   Organization Name *
                 </label>
-                <input
+                <input id="reg-org" name="orgName" autoComplete="organization"
                   required
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  placeholder="Apex Tech Pvt Ltd"
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="e.g. Apex Tech Pvt Ltd…"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-location" className="block font-semibold text-slate-700 mb-1">
                   Location
                 </label>
-                <input
+                <input id="reg-location" name="orgLocation" autoComplete="off"
                   value={orgLocation}
                   onChange={(e) => setOrgLocation(e.target.value)}
-                  placeholder="Bengaluru, IN"
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="e.g. Bengaluru, IN…"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-currency" className="block font-semibold text-slate-700 mb-1">
                   Payroll Currency
                 </label>
-                <select
+                <select id="reg-currency" name="orgCurrency"
                   value={orgCurrency}
                   onChange={(e) => {
                     const val = e.target.value as 'INR' | 'USD' | 'EUR' | 'GBP';
@@ -209,7 +212,7 @@ export default function RegisterPage() {
                     const found = CURRENCY_OPTIONS.find((c) => c.value === val);
                     if (found) setOrgTimezone(found.tz);
                   }}
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {CURRENCY_OPTIONS.map((c) => (
                     <option key={c.value} value={c.value}>
@@ -219,13 +222,13 @@ export default function RegisterPage() {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label htmlFor="reg-timezone" className="block font-semibold text-slate-700 mb-1">
                   Timezone
                 </label>
-                <select
+                <select id="reg-timezone" name="orgTimezone"
                   value={orgTimezone}
                   onChange={(e) => setOrgTimezone(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {TIMEZONE_OPTIONS.map((tz) => (
                     <option key={tz.value} value={tz.value}>
@@ -241,8 +244,8 @@ export default function RegisterPage() {
               disabled={loading}
               className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition shadow-sm"
             >
-              <Building2 className="w-4 h-4" />
-              {loading ? 'Creating workspace...' : 'Create Organization & Sign In'}
+              <Building2 aria-hidden="true" className="w-4 h-4" />
+              {loading ? 'Creating workspace…' : 'Create Organization & Sign In'}
             </button>
           </form>
 

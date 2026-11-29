@@ -53,7 +53,13 @@ export class HttpError extends Error {
 
 export function handleApiError(error: unknown): NextResponse<ApiError> {
   if (error instanceof HttpError) {
-    return err(error.message, error.status, error.code, error.details);
+    const res = err(error.message, error.status, error.code, error.details);
+    const retryAfter = (error.details as { retryAfterSec?: number } | undefined)
+      ?.retryAfterSec;
+    if (error.status === 429 && retryAfter) {
+      res.headers.set('Retry-After', String(retryAfter));
+    }
+    return res;
   }
 
   if (error instanceof ZodError) {

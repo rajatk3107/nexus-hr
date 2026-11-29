@@ -62,12 +62,20 @@ export async function POST(
     const parsed = addMemberSchema.parse(body);
 
     let user = await User.findOne({ email: parsed.email });
+    const createdNewAccount = !user;
     if (!user) {
-      const passwordHash = await hashPassword(
-        parsed.password || 'Password123!'
-      );
+      // Never fall back to a shared default password: a new account must
+      // be created with an explicit, policy-compliant password.
+      if (!parsed.password) {
+        throw new HttpError(
+          400,
+          'A password is required to create a new account for this email',
+          'PASSWORD_REQUIRED'
+        );
+      }
+      const passwordHash = await hashPassword(parsed.password);
       user = await User.create({
-        name: parsed.name.trim(),
+        name: parsed.name,
         email: parsed.email,
         passwordHash,
       });
@@ -78,28 +86,22 @@ export async function POST(
       orgId,
     });
 
-    if (existing && existing.status === 'ACTIVE') {
-      existing.role = parsed.role;
-      await existing.save();
-      return ok({
-        member: {
-          id: existing._id.toString(),
-          userId: user._id.toString(),
-          name: user.name,
-          email: user.email,
-          role: existing.role,
-          isPrimaryAdmin: existing.isPrimaryAdmin,
-          status: existing.status,
-        },
-      });
+    if (existing?.isPrimaryAdmin && parsed.role !== 'SUPER_ADMIN') {
+      throw new HttpError(
+        400,
+        'The primary Super Admin role cannot be changed',
+        'CANNOT_CHANGE_PRIMARY'
+      );
     }
 
     if (existing) {
+      const wasActive = existing.status === 'ACTIVE';
       existing.role = parsed.role;
       existing.status = 'ACTIVE';
       await existing.save();
       return ok(
         {
+          createdNewAccount,
           member: {
             id: existing._id.toString(),
             userId: user._id.toString(),
@@ -110,7 +112,7 @@ export async function POST(
             status: existing.status,
           },
         },
-        201
+        wasActive ? 200 : 201
       );
     }
 
@@ -124,6 +126,7 @@ export async function POST(
 
     return ok(
       {
+        createdNewAccount,
         member: {
           id: membership._id.toString(),
           userId: user._id.toString(),

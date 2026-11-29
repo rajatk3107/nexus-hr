@@ -90,3 +90,28 @@ body {
 .nav-progress-bar {
   animation: navProgressSlide 1.1s ease-in-out infinite;
 }
+
+/* Respect users who ask for less motion (pulse, shimmer, progress bar) */
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .skeleton-shimmer,
+  .nav-progress-bar {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+}

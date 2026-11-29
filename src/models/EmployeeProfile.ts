@@ -94,8 +94,10 @@ const KycDocumentSchema = new Schema<IKycDocument>(
 
 const EmployeeKycSchema = new Schema<IEmployeeKyc>(
   {
-    aadhaarNumber: { type: String, trim: true, default: '' },
-    panNumber: { type: String, trim: true, uppercase: true, default: '' },
+    // Stored AES-256-GCM encrypted (see lib/crypto/field-encryption.ts).
+    // No `uppercase`/`trim` setters: they would corrupt the ciphertext.
+    aadhaarNumber: { type: String, default: '' },
+    panNumber: { type: String, default: '' },
     aadhaarCard: { type: KycDocumentSchema, default: null },
     panCard: { type: KycDocumentSchema, default: null },
   },

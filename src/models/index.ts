@@ -33,3 +33,9 @@ export type { IDeskAuditLog, DeskAction } from './DeskAuditLog';
 
 export { RefreshSession } from './RefreshSession';
 export type { IRefreshSession } from './RefreshSession';
+
+export { RateLimit } from './RateLimit';
+export type { IRateLimit } from './RateLimit';
+
+export { AttendanceCorrectionLog } from './AttendanceCorrectionLog';
+export type { IAttendanceCorrectionLog } from './AttendanceCorrectionLog';

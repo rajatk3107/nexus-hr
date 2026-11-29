@@ -7,7 +7,9 @@ import {
 } from "@/lib/domain/attendance";
 import { getDaysInMonth, getPreviousMonthKey } from '@/lib/domain/salary';
 import {
+  AttendanceCorrectionLog,
   AttendanceDay,
+  RateLimit,
   DeskAuditLog,
   EmployeeProfile,
   Organization,
@@ -31,6 +33,8 @@ export async function seedDatabase(options?: {
   // Clean existing collections for idempotent reset
   await Promise.all([
     RefreshSession.deleteMany({}),
+    AttendanceCorrectionLog.deleteMany({}),
+    RateLimit.deleteMany({}),
     DeskAuditLog.deleteMany({}),
     AttendanceDay.deleteMany({}),
     EmployeeProfile.deleteMany({}),

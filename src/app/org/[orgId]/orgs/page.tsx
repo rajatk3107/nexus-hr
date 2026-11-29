@@ -7,6 +7,10 @@ import { apiFetch } from '@/lib/api-client';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { Modal, RoleBadge } from '@/components/ui/BadgesAndModal';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { NumberInput } from '@/components/ui/NumberInput';
+import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import { strongPasswordSchema } from '@/lib/validators/auth';
 
 interface MemberItem {
   id: string;
@@ -35,8 +39,17 @@ export default function OrgsPage() {
     'HR_ADMIN' | 'PAYROLL_ADMIN' | 'SUPER_ADMIN' | 'PUNCH_OPERATOR'
   >('HR_ADMIN');
   const [addingMember, setAddingMember] = useState(false);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<MemberItem | null>(null);
+  const [removingMember, setRemovingMember] = useState(false);
 
-  const { data: membersData } = useQuery({
+  const {
+    data: membersData,
+    isLoading: membersLoading,
+    isError: membersIsError,
+    error: membersError,
+    refetch: refetchMembers,
+  } = useQuery({
     queryKey: ['org', org.id, 'members'],
     queryFn: () =>
       apiFetch<{ members: MemberItem[] }>(`/api/orgs/${org.id}/members`),
@@ -75,31 +88,40 @@ export default function OrgsPage() {
     setMemberEmail('');
     setMemberPassword('');
     setShowMemberPass(false);
+    setMemberError(null);
     setAddMemberOpen(true);
   }
 
   async function handleAddMember(e: React.FormEvent) {
     e.preventDefault();
+    setMemberError(null);
     if (!memberName.trim() || !memberEmail.trim()) return;
-    if (memberPassword.trim() && memberPassword.trim().length < 8) {
-      showToast('Password must be at least 8 characters', 'error');
-      return;
+    const password = memberPassword.trim();
+    if (password) {
+      const check = strongPasswordSchema.safeParse(password);
+      if (!check.success) {
+        setMemberError(check.error.issues[0]?.message || 'Password is too weak');
+        return;
+      }
     }
     setAddingMember(true);
     try {
-      await apiFetch(`/api/orgs/${org.id}/members`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: memberName.trim(),
-          email: memberEmail.trim(),
-          role: memberRole,
-          ...(memberPassword.trim() ? { password: memberPassword.trim() } : {}),
-        }),
-      });
+      const res = await apiFetch<{ createdNewAccount: boolean }>(
+        `/api/orgs/${org.id}/members`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: memberName.trim(),
+            email: memberEmail.trim(),
+            role: memberRole,
+            ...(password ? { password } : {}),
+          }),
+        }
+      );
       showToast(
-        memberPassword.trim()
-          ? `Added ${memberName.trim()} (${memberRole})`
-          : `Added ${memberName.trim()} (${memberRole}) — default password: Password123!`
+        res.createdNewAccount
+          ? `Created an account for ${memberName.trim()} (${memberRole})`
+          : `Added existing account ${memberEmail.trim()} as ${memberRole}. Their password is unchanged.`
       );
       setMemberName('');
       setMemberEmail('');
@@ -107,16 +129,16 @@ export default function OrgsPage() {
       setAddMemberOpen(false);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to add member',
-        'error'
-      );
+      setMemberError(err instanceof Error ? err.message : 'Failed to add member');
     } finally {
       setAddingMember(false);
     }
   }
 
-  async function handleRemoveMember(m: MemberItem) {
+  async function confirmRemoveMember() {
+    if (!memberToRemove) return;
+    const m = memberToRemove;
+    setRemovingMember(true);
     try {
       await apiFetch(
         `/api/orgs/${org.id}/members?membershipId=${m.id}`,
@@ -124,11 +146,14 @@ export default function OrgsPage() {
       );
       showToast(`Removed ${m.name}`);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
+      setMemberToRemove(null);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to remove member',
         'error'
       );
+    } finally {
+      setRemovingMember(false);
     }
   }
 
@@ -228,36 +253,54 @@ export default function OrgsPage() {
               </button>
             </div>
           </div>
-          <div className="space-y-2">
-            {(membersData?.members || []).map((m) => (
-              <div
-                key={m.id}
-                className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-slate-900 truncate">
-                    {m.name}
+          {membersIsError ? (
+            <QueryErrorState
+              title="Could not load members"
+              error={membersError}
+              onRetry={() => refetchMembers()}
+            />
+          ) : membersLoading ? (
+            <div className="space-y-2" role="status" aria-label="Loading members">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-12 rounded-xl bg-slate-100 animate-pulse motion-reduce:animate-none" />
+              ))}
+            </div>
+          ) : (membersData?.members || []).length === 0 ? (
+            <p className="p-4 text-center text-xs text-slate-400">
+              No admins or Punch Desk accounts yet.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {(membersData?.members || []).map((m) => (
+                <li
+                  key={m.id}
+                  className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 truncate">
+                      {m.name}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {m.email}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">
-                    {m.email}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <RoleBadge role={m.role} />
+                    {!m.isPrimaryAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setMemberToRemove(m)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                        aria-label={`Remove ${m.name}`}
+                      >
+                        <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <RoleBadge role={m.role} />
-                  {!m.isPrimaryAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMember(m)}
-                      className="p-1 text-slate-400 hover:text-rose-600"
-                      aria-label={`Remove ${m.name}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {/* Work Policy */}
@@ -270,30 +313,33 @@ export default function OrgsPage() {
           </h3>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <label className="block text-slate-500 font-medium mb-1">
+              <label htmlFor="policy-daily" className="block text-slate-500 font-medium mb-1">
                 Daily Target (hrs)
               </label>
-              <input
-                type="number"
+              <NumberInput
+                id="policy-daily"
+                name="dailyTargetHours"
                 step="0.5"
                 min={1}
                 max={24}
                 value={dailyTarget}
-                onChange={(e) => setDailyTarget(Number(e.target.value) || 8)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold"
+                onValueChange={setDailyTarget}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
             <div>
-              <label className="block text-slate-500 font-medium mb-1">
+              <label htmlFor="policy-monthly" className="block text-slate-500 font-medium mb-1">
                 Monthly Target (hrs)
               </label>
-              <input
-                type="number"
+              <NumberInput
+                id="policy-monthly"
+                name="monthlyTargetHours"
                 min={1}
                 max={744}
+                inputMode="numeric"
                 value={monthlyTarget}
-                onChange={(e) => setMonthlyTarget(Number(e.target.value) || 176)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold"
+                onValueChange={setMonthlyTarget}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
           </div>
@@ -302,7 +348,7 @@ export default function OrgsPage() {
             disabled={savingPolicy}
             className="w-full py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition disabled:opacity-60"
           >
-            {savingPolicy ? 'Saving...' : 'Update Policy Targets'}
+            {savingPolicy ? 'Saving…' : 'Update Policy Targets'}
           </button>
         </form>
       </div>
@@ -312,25 +358,36 @@ export default function OrgsPage() {
         open={addMemberOpen}
         onClose={() => setAddMemberOpen(false)}
         maxWidth="max-w-md"
+        labelledBy="add-member-title"
+        closeOnBackdrop={false}
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
+          <h2 id="add-member-title" className="text-sm font-bold text-slate-900">
             Add Admin or Punch Operator to {org.name}
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={() => setAddMemberOpen(false)}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+            aria-label="Close"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <X className="w-4 h-4" />
+            <X aria-hidden="true" className="w-4 h-4" />
           </button>
         </div>
         <form onSubmit={handleAddMember} className="p-5 space-y-3 text-xs">
+          {memberError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium"
+            >
+              {memberError}
+            </div>
+          )}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="member-name" className="block font-semibold text-slate-700 mb-1">
               Full Name *
             </label>
-            <input
+            <input id="member-name" name="name" autoComplete="off"
               required
               value={memberName}
               onChange={(e) => setMemberName(e.target.value)}
@@ -339,10 +396,10 @@ export default function OrgsPage() {
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="member-email" className="block font-semibold text-slate-700 mb-1">
               Email *
             </label>
-            <input
+            <input id="member-email" name="email" autoComplete="off" spellCheck={false}
               type="email"
               required
               value={memberEmail}
@@ -352,10 +409,10 @@ export default function OrgsPage() {
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
+            <label htmlFor="member-role" className="block font-semibold text-slate-700 mb-1">
               Role
             </label>
-            <select
+            <select id="member-role" name="role"
               value={memberRole}
               onChange={(e) =>
                 setMemberRole(
@@ -389,16 +446,20 @@ export default function OrgsPage() {
           )}
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Login Password (min 8 chars; defaults to Password123! if blank)
+            <label htmlFor="member-password" className="block font-semibold text-slate-700 mb-1">
+              Login Password
             </label>
             <div className="relative">
               <input
+                id="member-password"
+                name="password"
+                autoComplete="new-password"
+                aria-describedby="member-password-hint"
                 type={showMemberPass ? 'text' : 'password'}
                 value={memberPassword}
                 onChange={(e) => setMemberPassword(e.target.value)}
-                placeholder="Password123!"
-                className="w-full pl-3 pr-9 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                placeholder="At least 8 characters…"
+                className="w-full pl-3 pr-9 py-2 border border-slate-200 rounded-xl bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
               <button
                 type="button"
@@ -407,31 +468,45 @@ export default function OrgsPage() {
                 aria-label={showMemberPass ? 'Hide password' : 'Show password'}
               >
                 {showMemberPass ? (
-                  <EyeOff className="w-4 h-4" />
+                  <EyeOff aria-hidden="true" className="w-4 h-4" />
                 ) : (
-                  <Eye className="w-4 h-4" />
+                  <Eye aria-hidden="true" className="w-4 h-4" />
                 )}
               </button>
             </div>
+            <p id="member-password-hint" className="mt-1 text-[11px] text-slate-500">
+              Required for a new account: 8+ characters with upper, lower and a
+              number. Leave blank if this email already has a NexusHR login.
+            </p>
           </div>
           <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setAddMemberOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addingMember}
-              className="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold disabled:opacity-60"
+              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             >
-              {addingMember ? 'Adding...' : 'Add Member'}
+              {addingMember ? 'Adding…' : 'Add Member'}
             </button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(memberToRemove)}
+        title={`Remove ${memberToRemove?.name ?? 'member'}?`}
+        description={`${memberToRemove?.email ?? ''} will immediately lose access to ${org.name}. Their account stays active in any other organizations.`}
+        confirmLabel="Remove Member"
+        busy={removingMember}
+        onCancel={() => setMemberToRemove(null)}
+        onConfirm={confirmRemoveMember}
+      />
     </div>
   );
 }
