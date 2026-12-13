@@ -4,6 +4,7 @@ export type OrgRole =
   | 'SUPER_ADMIN'
   | 'HR_ADMIN'
   | 'PAYROLL_ADMIN'
+  | 'MANAGER'
   | 'EMPLOYEE'
   | 'PUNCH_OPERATOR';
 
@@ -37,7 +38,7 @@ const OrganizationMembershipSchema = new Schema<IOrganizationMembership>(
     role: {
       type: String,
       required: true,
-      enum: ['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'EMPLOYEE', 'PUNCH_OPERATOR'],
+      enum: ['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'MANAGER', 'EMPLOYEE', 'PUNCH_OPERATOR'],
     },
     isPrimaryAdmin: { type: Boolean, default: false },
     status: {

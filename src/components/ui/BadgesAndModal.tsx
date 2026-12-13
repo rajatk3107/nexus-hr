@@ -40,6 +40,7 @@ export function RoleBadge({ role }: { role: string }) {
     SUPER_ADMIN: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     HR_ADMIN: 'bg-sky-50 text-sky-700 border-sky-200',
     PAYROLL_ADMIN: 'bg-violet-50 text-violet-700 border-violet-200',
+    MANAGER: 'bg-teal-50 text-teal-700 border-teal-200',
     EMPLOYEE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     PUNCH_OPERATOR: 'bg-amber-50 text-amber-800 border-amber-200',
   };
@@ -47,6 +48,7 @@ export function RoleBadge({ role }: { role: string }) {
     SUPER_ADMIN: 'Super Admin',
     HR_ADMIN: 'HR Admin',
     PAYROLL_ADMIN: 'Payroll Admin',
+    MANAGER: 'Manager',
     EMPLOYEE: 'Employee',
     PUNCH_OPERATOR: 'Punch Desk',
   };

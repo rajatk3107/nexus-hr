@@ -70,6 +70,7 @@ export function getDefaultRouteForMembership(m: AuthMembership): string {
       return `/org/${m.orgId}/payroll`;
     case 'SUPER_ADMIN':
     case 'HR_ADMIN':
+    case 'MANAGER':
     default:
       return `/org/${m.orgId}/dashboard`;
   }
