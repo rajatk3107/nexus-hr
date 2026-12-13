@@ -1,23 +1,17 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
+import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import {
   deriveLiveDayMetrics,
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
-import { AttendanceDay, EmployeeProfile, type OrgRole } from '@/models';
+import { AttendanceDay, EmployeeProfile } from '@/models';
 import { revenueByDateForEmployee } from '@/lib/services/revenue.service';
 import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
-
-const SELF_SERVICE_ROLES: OrgRole[] = [
-  'EMPLOYEE',
-  'SUPER_ADMIN',
-  'HR_ADMIN',
-  'PAYROLL_ADMIN',
-];
 
 export async function GET(
   req: NextRequest,
@@ -28,7 +22,7 @@ export async function GET(
     const { auth, org } = await requireOrgMembership(
       req,
       orgId,
-      SELF_SERVICE_ROLES
+      [...PERMISSIONS.selfService]
     );
 
     const employee = await EmployeeProfile.findOne({

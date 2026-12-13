@@ -8,7 +8,7 @@ const table: Record<Permission, OrgRole[]> = {
   viewEmployees: [S, H, P, M], punchOthers: [S, H, P, O, M], correctAttendance: [S, H, P, M],
   readRevenue: [S, H, P, M], writeRevenue: [S, H, P, M], uploadHistory: [S, H, P, M],
   viewDayHistory: [S, H, P, M], editProfile: [S, H], editSalary: [S, P, M],
-  assignManager: [S, H], downloadPayslip: [S, P, M, E], exportAttendance: [S, H, P, M],
+  assignManager: [S, H], downloadPayslip: [S, P, M, E], selfService: [S, H, P, M, E], exportAttendance: [S, H, P, M],
   managePolicy: [S], manageMembers: [S], viewPayrollPage: [S, H, P],
 } as Record<Permission, OrgRole[]>;
 

@@ -24,6 +24,7 @@ export const PERMISSIONS = {
   editSalary: [S, P, M],
   assignManager: [S, H],
   downloadPayslip: [S, P, M, E],
+  selfService: [S, H, P, M, E],
   exportAttendance: [S, H, P, M],
   managePolicy: [S],
   manageMembers: [S],

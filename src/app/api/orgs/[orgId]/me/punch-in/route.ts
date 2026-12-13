@@ -1,20 +1,14 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
+import { PERMISSIONS } from '@/lib/permissions';
 import {
   deriveLiveDayMetrics,
   performPunchIn,
 } from '@/lib/services/attendance.service';
-import { EmployeeProfile, type OrgRole } from '@/models';
+import { EmployeeProfile } from '@/models';
 
 export const runtime = 'nodejs';
-
-const SELF_SERVICE_ROLES: OrgRole[] = [
-  'EMPLOYEE',
-  'SUPER_ADMIN',
-  'HR_ADMIN',
-  'PAYROLL_ADMIN',
-];
 
 export async function POST(
   req: NextRequest,
@@ -25,7 +19,7 @@ export async function POST(
     const { auth, org } = await requireOrgMembership(
       req,
       orgId,
-      SELF_SERVICE_ROLES
+      [...PERMISSIONS.selfService]
     );
 
     const employee = await EmployeeProfile.findOne({

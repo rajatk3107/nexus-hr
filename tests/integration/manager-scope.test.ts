@@ -20,6 +20,8 @@ import { GET as attendanceGET } from '@/app/api/orgs/[orgId]/attendance/route';
 import { PATCH as correctPATCH } from '@/app/api/orgs/[orgId]/attendance/[dayId]/correct/route';
 import { GET as exportCsvGET } from '@/app/api/orgs/[orgId]/exports/attendance.csv/route';
 import { GET as payslipGET } from '@/app/api/orgs/[orgId]/exports/payslip/[employeeId]/route';
+import { GET as meAttendanceGET } from '@/app/api/orgs/[orgId]/me/attendance/route';
+import { POST as mePunchInPOST } from '@/app/api/orgs/[orgId]/me/punch-in/route';
 import { PATCH as policyPATCH } from '@/app/api/orgs/[orgId]/policy/route';
 import { GET as meGET } from '@/app/api/auth/me/route';
 import { GET as deskRosterGET } from '@/app/api/orgs/[orgId]/desk/roster/route';
@@ -631,5 +633,43 @@ describe('punch button placement setting', () => {
         'outAt',
       ]);
     }
+  });
+});
+
+describe('manager with their own employee profile (My Portal)', () => {
+  it('can use me/attendance, me/punch-in and download their own payslip', async () => {
+    const aarav = await EmployeeProfile.findById(seed.employees.aarav).lean();
+    const { _id, userId, managerUserId, ...rest } = aarav!;
+    void _id; void userId; void managerUserId;
+    const own = await EmployeeProfile.create({
+      ...rest,
+      userId: seed.managerUserId,
+      managerUserId: null,
+      code: 'APX-900',
+      name: 'Arjun Rao',
+      email: 'manager@apextech.in',
+    });
+    const cookies = await loginAndGetCookies(MANAGER);
+    const att = await meAttendanceGET(
+      authedRequest(orgUrl('/me/attendance'), cookies),
+      orgParams({ orgId: seed.apexOrgId })
+    );
+    expect(att.status).toBe(200);
+    const pin = await mePunchInPOST(
+      authedRequest(orgUrl('/me/punch-in'), cookies, { method: 'POST', body: {} }),
+      orgParams({ orgId: seed.apexOrgId })
+    );
+    expect(pin.status).toBe(200);
+    const pdf = await payslipGET(
+      authedRequest(orgUrl(`/exports/payslip/${own._id}`), cookies),
+      orgParams({ orgId: seed.apexOrgId, employeeId: own._id.toString() })
+    );
+    expect(pdf.status).toBe(200);
+    // Others outside their scope stay 404.
+    const other = await payslipGET(
+      authedRequest(orgUrl(`/exports/payslip/${seed.employees.kabir}`), cookies),
+      orgParams({ orgId: seed.apexOrgId, employeeId: seed.employees.kabir })
+    );
+    expect(other.status).toBe(404);
   });
 });

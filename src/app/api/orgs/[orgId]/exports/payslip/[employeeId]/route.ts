@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, HttpError } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
@@ -6,7 +7,7 @@ import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { generatePayslipPdf } from '@/lib/exports/pdf';
 import { computeEmployeeMonthPay } from '@/lib/services/payroll.service';
-import { AttendanceDay, type IEmployeeProfile } from '@/models';
+import { AttendanceDay, EmployeeProfile, type IEmployeeProfile } from '@/models';
 import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
@@ -26,11 +27,30 @@ export async function GET(
 
     // Managers only reach their own people (404 otherwise); other roles are
     // org-wide, with EMPLOYEE further limited to self below.
-    const employee = (
-      await assertEmployeeInScope(access, employeeId, {
-        select: '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl',
-      })
-    ).toObject();
+    let employee;
+    if (membership.role === 'MANAGER') {
+      // A manager may always download their own payslip, even though they are
+      // not assigned to themselves; everyone else stays scoped (404).
+      const own =
+        mongoose.Types.ObjectId.isValid(employeeId) &&
+        (await EmployeeProfile.findOne({
+          orgId,
+          _id: employeeId,
+          userId: auth.userId,
+        }).select('-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl'));
+      employee = (
+        own ||
+        (await assertEmployeeInScope(access, employeeId, {
+          select: '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl',
+        }))
+      ).toObject();
+    } else {
+      employee = (
+        await assertEmployeeInScope(access, employeeId, {
+          select: '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl',
+        })
+      ).toObject();
+    }
 
     // Strict RBAC check: EMPLOYEE may only download their own payslip
     if (membership.role === 'EMPLOYEE') {
