@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserPlus, X } from 'lucide-react';
+import Link from 'next/link';
+import { X } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useToast } from '@/components/Providers';
 import { Modal } from '@/components/ui/BadgesAndModal';
@@ -27,7 +28,6 @@ export function ManagersPanel({
   canAddManager: boolean;
   onChanged: () => void;
 }) {
-  const [adding, setAdding] = useState(false);
   const unassigned = employees.filter((e) => e.isActive && !e.manager);
 
   return (
@@ -53,30 +53,24 @@ export function ManagersPanel({
       </div>
 
       <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
-        {canAddManager &&
-          (adding ? (
-            <AddManagerForm
-              orgId={orgId}
-              onDone={() => {
-                setAdding(false);
-                onChanged();
-              }}
-              onCancel={() => setAdding(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              className="w-full py-2 rounded-xl border border-dashed border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-xs font-semibold flex items-center justify-center gap-1.5"
+        {canAddManager && (
+          <p className="text-[11px] text-slate-500">
+            Need a new manager? Use{' '}
+            <Link
+              href={`/org/${orgId}/orgs`}
+              onClick={onClose}
+              className="font-semibold text-indigo-600 hover:underline"
             >
-              <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add manager
-            </button>
-          ))}
+              Add team member
+            </Link>{' '}
+            on Orgs &amp; Admins and choose Manager.
+          </p>
+        )}
 
         {managers.length === 0 && (
           <p className="text-xs text-slate-500 text-center py-4">
             No managers yet.
-            {canAddManager ? ' Add one above.' : ' Ask the Owner to add a manager.'}
+            {canAddManager ? ' Add one with Add team member.' : ' Ask the Owner to add a manager.'}
           </p>
         )}
 
@@ -223,90 +217,5 @@ function ManagerTeamCard({
         </div>
       )}
     </div>
-  );
-}
-
-function AddManagerForm({
-  orgId,
-  onDone,
-  onCancel,
-}: {
-  orgId: string;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const { showToast } = useToast();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSaving(true);
-    try {
-      await apiFetch(`/api/orgs/${orgId}/members`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          ...(password ? { password } : {}),
-          role: 'MANAGER',
-        }),
-      });
-      showToast(`${name.trim()} added as a manager`);
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add manager');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const field =
-    'w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
-
-  return (
-    <form onSubmit={submit} className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2 text-xs">
-      <div className="grid grid-cols-2 gap-2">
-        <label className="space-y-1">
-          <span className="font-semibold text-slate-600">Name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} className={field} />
-        </label>
-        <label className="space-y-1">
-          <span className="font-semibold text-slate-600">Email</span>
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
-        </label>
-      </div>
-      <label className="block space-y-1">
-        <span className="font-semibold text-slate-600">Password (only for a new login)</span>
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={field}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-rose-600 font-medium">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 font-semibold">
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-60"
-        >
-          {saving ? 'Adding…' : 'Create manager'}
-        </button>
-      </div>
-    </form>
   );
 }

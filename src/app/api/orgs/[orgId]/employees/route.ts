@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { handleApiError, HttpError, ok } from '@/lib/api-response';
+import { handleApiError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
 import { employeeScopeFilter } from '@/lib/auth/scope';
 import { can, PERMISSIONS } from '@/lib/permissions';
@@ -18,9 +18,12 @@ import {
   deriveLiveDayMetrics,
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
-import { buildStoredKyc, serializeKyc } from '@/lib/kyc';
-import { getInitials, pickAvatarColor } from '@/lib/utils';
+import { serializeKyc } from '@/lib/kyc';
 import { createEmployeeSchema } from '@/lib/validators';
+import {
+  assertEmployeeCodeFree,
+  createEmployeeProfile,
+} from '@/lib/services/employee.service';
 import {
   AttendanceDay,
   EmployeeProfile,
@@ -232,17 +235,7 @@ export async function POST(
       : null;
     await assertAssignableManager(orgId, managerUserId);
 
-    const existingCode = await EmployeeProfile.exists({
-      orgId,
-      code: parsed.code.trim(),
-    });
-    if (existingCode) {
-      throw new HttpError(
-        409,
-        `Employee code ${parsed.code} already exists in this organization`,
-        'DUPLICATE_CODE'
-      );
-    }
+    await assertEmployeeCodeFree(orgId, parsed.code);
 
     // Link user if a user account with this email exists
     const existingUser = await User.findOne({ email: parsed.email });
@@ -262,57 +255,11 @@ export async function POST(
       }
     }
 
-    const defaultSalary =
-      org.currency === 'INR'
-        ? {
-            taxRegime: 'New Regime (FY 26-27)',
-            earnings: [
-              { id: 'e1', name: 'Basic Salary', amount: 60000 },
-              { id: 'e2', name: 'House Rent Allowance (HRA)', amount: 24000 },
-              { id: 'e3', name: 'Special Allowance', amount: 16000 },
-            ],
-            deductions: [
-              { id: 'd1', name: 'EPF (Employee Share)', mode: 'fixed' as const, value: 1800 },
-              { id: 'd2', name: 'Professional Tax', mode: 'fixed' as const, value: 200 },
-              { id: 'd3', name: 'Income Tax (TDS)', mode: 'percent' as const, value: 10 },
-            ],
-          }
-        : {
-            taxRegime: 'Federal Standard',
-            earnings: [
-              { id: 'e1', name: 'Base Monthly Salary', amount: 8500 },
-              { id: 'e2', name: 'Remote Office Stipend', amount: 300 },
-            ],
-            deductions: [
-              { id: 'd1', name: 'Federal Income Tax', mode: 'percent' as const, value: 18 },
-              { id: 'd2', name: 'FICA (Social Security & Medicare)', mode: 'percent' as const, value: 7.65 },
-            ],
-          };
-
-    const dailyHrs = parsed.dailyTargetHours ?? org.dailyTargetHours;
-    const offDays =
-      parsed.monthlyOffDays ?? Math.max(0, 30 - org.workingDaysPerMonth);
-    const monthlyHrs =
-      parsed.monthlyTargetHours ??
-      Math.max(dailyHrs, Math.round((30 - offDays) * dailyHrs));
-
-    const emp = await EmployeeProfile.create({
-      orgId,
+    const emp = await createEmployeeProfile({
+      org,
+      input: parsed,
       userId: existingUser?._id,
       managerUserId,
-      code: parsed.code.trim(),
-      name: parsed.name.trim(),
-      email: parsed.email,
-      roleTitle: parsed.roleTitle.trim(),
-      department: parsed.department.trim(),
-      avatarInitials: getInitials(parsed.name),
-      avatarColor: pickAvatarColor(parsed.code + parsed.name),
-      dailyTargetHours: dailyHrs,
-      monthlyOffDays: offDays,
-      monthlyTargetHours: monthlyHrs,
-      isActive: true,
-      salary: parsed.salary || defaultSalary,
-      kyc: buildStoredKyc(parsed.kyc),
     });
 
     return ok(

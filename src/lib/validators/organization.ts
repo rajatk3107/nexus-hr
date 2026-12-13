@@ -31,9 +31,18 @@ export const updateOrgPolicySchema = z.object({
 export const addMemberSchema = z.object({
   email: z.string().trim().email().max(255).transform((v) => v.toLowerCase()),
   name: z.string().trim().min(2).max(200),
-  role: z.enum(['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'MANAGER', 'PUNCH_OPERATOR']),
+  role: z.enum(['SUPER_ADMIN', 'HR_ADMIN', 'PAYROLL_ADMIN', 'MANAGER', 'PUNCH_OPERATOR', 'EMPLOYEE']),
   // Required when the email has no account yet (enforced in the route).
   password: strongPasswordSchema.optional(),
+  // For role EMPLOYEE: used to create the employee record when none exists
+  // for this email yet (code then required, enforced in the route).
+  employee: z
+    .object({
+      code: z.string().trim().min(1, 'Employee code is required').max(50),
+      roleTitle: z.string().trim().min(1).max(200).optional(),
+      department: z.string().trim().min(1).max(200).optional(),
+    })
+    .optional(),
 });
 
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Fingerprint, Lock, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
@@ -24,6 +24,15 @@ interface MemberItem {
   isPrimaryAdmin: boolean;
 }
 
+const ROLE_CHOICES: Array<{ role: OrgRole; label: string; short: string; hint: string }> = [
+  { role: 'EMPLOYEE', label: 'Employee', short: 'Employee', hint: 'Punches in/out and sees their own hours, revenue and salary.' },
+  { role: 'MANAGER', label: 'Manager', short: 'Manager', hint: 'Looks after the employees assigned to them: punches, hours, revenue and salary.' },
+  { role: 'PUNCH_OPERATOR', label: 'Punch Desk', short: 'Punch Desk', hint: 'Punches anyone in or out. Sees no salary, revenue or history.' },
+  { role: 'HR_ADMIN', label: 'Admin: HR', short: 'HR Admin', hint: 'Adds and edits employees, fixes attendance, assigns managers.' },
+  { role: 'PAYROLL_ADMIN', label: 'Admin: Payroll', short: 'Payroll Admin', hint: 'Salaries, payslips, revenue and attendance.' },
+  { role: 'SUPER_ADMIN', label: 'Owner (full access)', short: 'Owner', hint: 'Everything, including settings and team members.' },
+];
+
 export default function OrgsPage() {
   const { org, membership, memberships, switchOrg, openCreateOrgModal } =
     useOrg();
@@ -42,9 +51,10 @@ export default function OrgsPage() {
   const [memberEmail, setMemberEmail] = useState('');
   const [memberPassword, setMemberPassword] = useState('');
   const [showMemberPass, setShowMemberPass] = useState(false);
-  const [memberRole, setMemberRole] = useState<
-    OrgRole
-  >('HR_ADMIN');
+  const [memberRole, setMemberRole] = useState<OrgRole>('EMPLOYEE');
+  const [memberCode, setMemberCode] = useState('');
+  const [memberJobTitle, setMemberJobTitle] = useState('');
+  const [memberDepartment, setMemberDepartment] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<MemberItem | null>(null);
@@ -169,17 +179,31 @@ export default function OrgsPage() {
             email: memberEmail.trim(),
             role: memberRole,
             ...(password ? { password } : {}),
+            ...(memberRole === 'EMPLOYEE' && memberCode.trim()
+              ? {
+                  employee: {
+                    code: memberCode.trim(),
+                    ...(memberJobTitle.trim() ? { roleTitle: memberJobTitle.trim() } : {}),
+                    ...(memberDepartment.trim() ? { department: memberDepartment.trim() } : {}),
+                  },
+                }
+              : {}),
           }),
         }
       );
+      const roleLabel = ROLE_CHOICES.find((r) => r.role === memberRole)?.short ?? memberRole;
       showToast(
         res.createdNewAccount
-          ? `Created an account for ${memberName.trim()} (${memberRole})`
-          : `Added existing account ${memberEmail.trim()} as ${memberRole}. Their password is unchanged.`
+          ? `Created a login for ${memberName.trim()} as ${roleLabel}`
+          : `Added ${memberEmail.trim()} as ${roleLabel}. Their password is unchanged.`
       );
       setMemberName('');
       setMemberEmail('');
       setMemberPassword('');
+      setMemberCode('');
+      setMemberJobTitle('');
+      setMemberDepartment('');
+      qc.invalidateQueries({ queryKey: ['org', org.id] });
       setAddMemberOpen(false);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
       qc.invalidateQueries({ queryKey: ['org', org.id, 'managers'] });
@@ -286,35 +310,19 @@ export default function OrgsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Admins &amp; Punch Desk Accounts
+                Team members &amp; logins
               </h3>
               <p className="text-[11px] text-slate-500">
-                RBAC roles for {org.name}
+                Everyone who can sign in to {org.name}
               </p>
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => openMemberModal('PUNCH_OPERATOR')}
-                className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center gap-1"
-              >
-                <Fingerprint className="w-3.5 h-3.5" /> + Punch Desk
-              </button>
-              <button
-                type="button"
-                onClick={() => openMemberModal('MANAGER')}
-                className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold flex items-center gap-1"
-              >
-                <Users className="w-3.5 h-3.5" /> + Manager
-              </button>
-              <button
-                type="button"
-                onClick={() => openMemberModal('HR_ADMIN')}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Add team member
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => openMemberModal('EMPLOYEE')}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Add team member
+            </button>
           </div>
           {membersIsError ? (
             <QueryErrorState
@@ -546,15 +554,64 @@ export default function OrgsPage() {
               }
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
             >
-              <option value="PUNCH_OPERATOR">
-                Punch Desk Operator (Punch Desk Only)
-              </option>
-              <option value="HR_ADMIN">HR Admin</option>
-              <option value="PAYROLL_ADMIN">Payroll Admin</option>
-              <option value="MANAGER">Manager</option>
-              <option value="SUPER_ADMIN">Super Admin</option>
+              {ROLE_CHOICES.map((r) => (
+                <option key={r.role} value={r.role}>
+                  {r.label}
+                </option>
+              ))}
             </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {ROLE_CHOICES.find((r) => r.role === memberRole)?.hint}
+            </p>
           </div>
+
+          {memberRole === 'EMPLOYEE' && (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="member-code" className="block font-semibold text-slate-700 mb-1">
+                  Employee code
+                </label>
+                <input
+                  id="member-code"
+                  autoComplete="off"
+                  value={memberCode}
+                  onChange={(e) => setMemberCode(e.target.value)}
+                  placeholder="APX-150"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                />
+              </div>
+              <div>
+                <label htmlFor="member-job" className="block font-semibold text-slate-700 mb-1">
+                  Job title
+                </label>
+                <input
+                  id="member-job"
+                  autoComplete="off"
+                  value={memberJobTitle}
+                  onChange={(e) => setMemberJobTitle(e.target.value)}
+                  placeholder="Team Member"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                />
+              </div>
+              <div>
+                <label htmlFor="member-dept" className="block font-semibold text-slate-700 mb-1">
+                  Department
+                </label>
+                <input
+                  id="member-dept"
+                  autoComplete="off"
+                  value={memberDepartment}
+                  onChange={(e) => setMemberDepartment(e.target.value)}
+                  placeholder="General"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
+                />
+              </div>
+              <p className="col-span-3 text-[11px] text-slate-500">
+                Creates their employee record too (salary starts at the default; edit it on
+                Employees). Leave the code blank if they are already on the Employees page.
+              </p>
+            </div>
+          )}
 
           {memberRole === 'PUNCH_OPERATOR' && (
             <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
@@ -614,7 +671,7 @@ export default function OrgsPage() {
               disabled={addingMember}
               className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             >
-              {addingMember ? 'Adding…' : 'Add Member'}
+              {addingMember ? 'Adding…' : 'Add team member'}
             </button>
           </div>
         </form>

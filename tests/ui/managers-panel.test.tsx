@@ -89,28 +89,14 @@ describe('ManagersPanel', () => {
     expect(JSON.parse(init.body).employeeIds.sort()).toEqual(['e1', 'e3']);
   });
 
-  it('adds a new manager (Owner only)', async () => {
-    apiFetch.mockResolvedValue({});
-    const user = userEvent.setup();
-    const onChanged = renderPanel(true);
-    await user.click(screen.getByRole('button', { name: /add manager/i }));
-    await user.type(screen.getByLabelText(/^name/i), 'Neha Gupta');
-    await user.type(screen.getByLabelText(/^email/i), 'neha@x.in');
-    await user.type(screen.getByLabelText(/password/i), 'Str0ng!Passw0rd');
-    await user.click(screen.getByRole('button', { name: /create manager/i }));
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    const [url, init] = apiFetch.mock.calls[0];
-    expect(url).toBe('/api/orgs/org1/members');
-    expect(JSON.parse(init.body)).toEqual({
-      name: 'Neha Gupta',
-      email: 'neha@x.in',
-      password: 'Str0ng!Passw0rd',
-      role: 'MANAGER',
-    });
+  it('points the Owner to Add team member instead of a separate button', () => {
+    renderPanel(true);
+    expect(screen.queryByRole('button', { name: /add manager/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /add team member/i }).getAttribute('href')).toBe('/org/org1/orgs');
   });
 
-  it('hides Add manager for HR', () => {
+  it('HR sees no add link', () => {
     renderPanel(false);
-    expect(screen.queryByRole('button', { name: /add manager/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /add team member/i })).toBeNull();
   });
 });
