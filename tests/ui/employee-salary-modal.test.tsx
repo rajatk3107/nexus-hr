@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Providers } from '@/components/Providers';
 import {
@@ -9,6 +9,7 @@ import {
   type EditableEmployee,
 } from '@/components/modals/EmployeeSalaryModal';
 import type { OrgSummary } from '@/hooks/useAuth';
+import type { OrgRole } from '@/models/OrganizationMembership';
 
 const org: OrgSummary = {
   id: 'org1',
@@ -53,6 +54,15 @@ function mockFetch() {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
+      if (String(url).endsWith('/managers')) {
+        return new Response(
+          JSON.stringify({
+            data: { managers: [{ userId: 'u1', name: 'Arjun Rao', email: 'arjun@apextech.in' }] },
+            error: null,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       const body =
         init?.method === 'PATCH'
           ? { data: { employee: {} }, error: null }
@@ -79,13 +89,13 @@ function mockFetch() {
   return calls;
 }
 
-function renderModal(onClose = vi.fn()) {
+function renderModal(onClose = vi.fn(), userRole: OrgRole = 'SUPER_ADMIN') {
   render(
     <Providers>
       <EmployeeSalaryModal
         open
         org={org}
-        userRole="SUPER_ADMIN"
+        userRole={userRole}
         employee={employee}
         onClose={onClose}
         onSaved={() => {}}
@@ -136,5 +146,24 @@ describe('EmployeeSalaryModal', () => {
     await screen.findByLabelText('Full Name *');
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a manager edit salary but not the profile, and hides the Manager select', async () => {
+    mockFetch();
+    renderModal(vi.fn(), 'MANAGER');
+    const name = await screen.findByLabelText('Full Name *');
+    expect(name).toBeDisabled();
+    expect(screen.getByLabelText('Earning amount')).toBeEnabled();
+    expect(screen.queryByLabelText('Manager')).not.toBeInTheDocument();
+  });
+
+  it('lists managers for HR admins to assign', async () => {
+    mockFetch();
+    renderModal(vi.fn(), 'HR_ADMIN');
+    const select = await screen.findByLabelText('Manager');
+    await waitFor(() =>
+      expect(within(select).getByRole('option', { name: 'Arjun Rao' })).toBeInTheDocument()
+    );
+    expect(within(select).getByRole('option', { name: 'No manager' })).toBeInTheDocument();
   });
 });

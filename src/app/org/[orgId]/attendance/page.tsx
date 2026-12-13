@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Calendar, Download } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
+import { can } from '@/lib/permissions';
 import { formatHM, getDateKeyInTimezone } from '@/lib/domain/attendance';
 import {
   computeLiveBreakSec,
@@ -92,8 +93,7 @@ export default function AttendancePage() {
   );
   const nowMs = useLiveTicker(hasActive);
 
-  const canResolveMissing =
-    membership.role === 'SUPER_ADMIN' || membership.role === 'HR_ADMIN';
+  const canResolveMissing = can(membership.role, 'correctAttendance');
 
   async function handleExportCsv() {
     try {

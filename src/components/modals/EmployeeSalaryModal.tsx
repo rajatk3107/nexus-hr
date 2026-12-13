@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, downloadDataUrl, downloadFile } from '@/lib/api-client';
 import { canRevealKyc } from '@/lib/kyc-roles';
+import { can } from '@/lib/permissions';
 import {
   computeSalary,
   formatMoney,
@@ -57,6 +58,7 @@ export interface EditableEmployee {
     deductions: SalaryDeduction[];
   };
   kyc?: EmployeeKycValue;
+  manager?: { userId: string; name: string; active: boolean } | null;
 }
 
 const MAX_DOC_BYTES = 1.5 * 1024 * 1024; // 1.5 MB per file
@@ -196,11 +198,19 @@ function EmployeeSalaryModalInner({
   const { showToast } = useToast();
   const isEdit = Boolean(employee);
   const canDownloadSavedDocs = canRevealKyc(userRole);
-  const canEditProfile = userRole === 'SUPER_ADMIN' || userRole === 'HR_ADMIN';
+  const canEditProfile = can(userRole, 'editProfile');
   const canEditSalary =
-    userRole === 'SUPER_ADMIN' ||
-    userRole === 'PAYROLL_ADMIN' ||
-    (!isEdit && userRole === 'HR_ADMIN');
+    can(userRole, 'editSalary') || (!isEdit && canEditProfile);
+  const canAssignManager = can(userRole, 'assignManager');
+
+  const { data: managersData } = useQuery({
+    queryKey: ['org', org.id, 'managers'],
+    queryFn: () =>
+      apiFetch<{ managers: Array<{ userId: string; name: string; email: string }> }>(
+        `/api/orgs/${org.id}/managers`
+      ),
+    enabled: canAssignManager,
+  });
 
   const regimes =
     org.currency === 'INR'
@@ -213,6 +223,9 @@ function EmployeeSalaryModalInner({
   const [name, setName] = useState(employee?.name ?? '');
   const [code, setCode] = useState(
     () => employee?.code ?? `${prefix}-${Math.floor(110 + Math.random() * 880)}`
+  );
+  const [managerUserId, setManagerUserId] = useState<string | null>(
+    employee?.manager?.userId ?? null
   );
   const [roleTitle, setRoleTitle] = useState(employee?.roleTitle ?? '');
   const [department, setDepartment] = useState(
@@ -383,6 +396,7 @@ function EmployeeSalaryModalInner({
           payload.monthlyOffDays = monthlyOffDays;
           payload.kyc = kycPayload;
         }
+        if (canAssignManager) payload.managerUserId = managerUserId;
         if (canEditSalary) {
           payload.salary = {
             taxRegime,
@@ -407,6 +421,7 @@ function EmployeeSalaryModalInner({
             dailyTargetHours,
             monthlyOffDays,
             kyc: kycPayload,
+            ...(canAssignManager ? { managerUserId } : {}),
             salary: {
               taxRegime,
               earnings: cleanEarnings,
@@ -555,6 +570,27 @@ function EmployeeSalaryModalInner({
                 className={fieldClass}
               />
             </div>
+            {canAssignManager && (
+              <div>
+                <label htmlFor="emp-manager" className="block font-semibold text-slate-700 mb-1">
+                  Manager
+                </label>
+                <select
+                  id="emp-manager"
+                  name="managerUserId"
+                  value={managerUserId ?? ''}
+                  onChange={(e) => setManagerUserId(e.target.value || null)}
+                  className={fieldClass}
+                >
+                  <option value="">No manager</option>
+                  {(managersData?.managers ?? []).map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="emp-daily" className="block font-semibold text-slate-700 mb-1">

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserPlus } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
+import { can } from '@/lib/permissions';
 import { formatHM } from '@/lib/domain/attendance';
 import { formatMoney, type SalaryResult } from '@/lib/domain/salary';
 import {
@@ -29,6 +30,7 @@ interface EmployeeListItem extends EditableEmployee {
   avatarInitials: string;
   avatarColor: string;
   isActive: boolean;
+  manager?: { userId: string; name: string; active: boolean } | null;
   computedSalary: SalaryResult;
   live: {
     status: 'working' | 'break' | 'out';
@@ -54,6 +56,11 @@ interface EmployeeListItem extends EditableEmployee {
   };
 }
 
+function managerLabel(manager: EmployeeListItem['manager']): string {
+  if (!manager) return 'No manager';
+  return manager.active ? manager.name : 'No active manager';
+}
+
 export default function PeoplePage() {
   const { org, membership } = useOrg();
   const qc = useQueryClient();
@@ -61,6 +68,7 @@ export default function PeoplePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
+  const [managerFilter, setManagerFilter] = useState('all');
   const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
@@ -89,6 +97,14 @@ export default function PeoplePage() {
     return ['all', ...Array.from(set)];
   }, [data?.employees]);
 
+  const managerOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const e of data?.employees || []) {
+      if (e.manager) seen.set(e.manager.userId, e.manager.name);
+    }
+    return Array.from(seen, ([userId, name]) => ({ userId, name }));
+  }, [data?.employees]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return (data?.employees || []).filter((emp) => {
@@ -99,16 +115,24 @@ export default function PeoplePage() {
         emp.code.toLowerCase().includes(q);
       const matchS = statusFilter === 'all' || emp.live.status === statusFilter;
       const matchD = deptFilter === 'all' || emp.department === deptFilter;
-      return matchQ && matchS && matchD;
+      const matchM =
+        managerFilter === 'all' ||
+        (managerFilter === 'none'
+          ? !emp.manager
+          : emp.manager?.userId === managerFilter);
+      return matchQ && matchS && matchD && matchM;
     });
-  }, [data?.employees, searchQuery, statusFilter, deptFilter]);
+  }, [data?.employees, searchQuery, statusFilter, deptFilter, managerFilter]);
 
-  const canAdd =
-    membership.role === 'SUPER_ADMIN' || membership.role === 'HR_ADMIN';
+  const canAdd = can(membership.role, 'editProfile');
   const canEdit =
-    membership.role === 'SUPER_ADMIN' ||
-    membership.role === 'HR_ADMIN' ||
-    membership.role === 'PAYROLL_ADMIN';
+    can(membership.role, 'editProfile') || can(membership.role, 'editSalary');
+  const editLabel = can(membership.role, 'editSalary')
+    ? 'Edit Salary'
+    : 'Edit Profile';
+  const showManager =
+    can(membership.role, 'assignManager') ||
+    can(membership.role, 'viewPayrollPage');
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ['org', org.id] });
@@ -155,6 +179,22 @@ export default function PeoplePage() {
               </option>
             ))}
           </select>
+          {showManager && (
+            <select
+              value={managerFilter}
+              onChange={(e) => setManagerFilter(e.target.value)}
+              aria-label="Filter by manager"
+              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <option value="all">All Managers</option>
+              <option value="none">No manager</option>
+              {managerOptions.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         {canAdd && (
           <button
@@ -201,6 +241,7 @@ export default function PeoplePage() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4">Employee</th>
+                  {showManager && <th className="py-3 px-4">Manager</th>}
                   <th className="py-3 px-4">Live Status</th>
                   <th className="py-3 px-4">Today / Month</th>
                   <th className="py-3 px-4">Gross / Net Salary</th>
@@ -242,6 +283,11 @@ export default function PeoplePage() {
                           </div>
                         </button>
                       </td>
+                      {showManager && (
+                        <td className="py-3 px-4 text-slate-600">
+                          {managerLabel(emp.manager)}
+                        </td>
+                      )}
                       <td className="py-3 px-4">
                         <StatusBadge
                           status={emp.live.status}
@@ -299,9 +345,7 @@ export default function PeoplePage() {
                               }}
                               className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"
                             >
-                              {membership.role === 'HR_ADMIN'
-                                ? 'Edit Profile'
-                                : 'Edit Salary'}
+                              {editLabel}
                             </button>
                           )}
                         </div>
@@ -338,6 +382,11 @@ export default function PeoplePage() {
                         <div className="text-[11px] text-slate-500 truncate">
                           {emp.roleTitle} · {emp.department}
                         </div>
+                        {showManager && (
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {managerLabel(emp.manager)}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <StatusBadge
@@ -395,9 +444,7 @@ export default function PeoplePage() {
                         }}
                         className="flex-1 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold"
                       >
-                        {membership.role === 'HR_ADMIN'
-                          ? 'Edit Profile'
-                          : 'Edit Salary'}
+                        {editLabel}
                       </button>
                     )}
                   </div>

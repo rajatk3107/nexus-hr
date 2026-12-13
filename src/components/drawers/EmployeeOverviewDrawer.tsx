@@ -14,6 +14,7 @@ import {
 import { Modal, SourceBadge, StatusBadge } from '@/components/ui/BadgesAndModal';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { canRevealKyc } from '@/lib/kyc-roles';
+import { can } from '@/lib/permissions';
 import { useToast } from '@/components/Providers';
 import type { OrgSummary } from '@/hooks/useAuth';
 import type { OrgRole } from '@/models/OrganizationMembership';
@@ -102,14 +103,9 @@ export function EmployeeOverviewDrawer({
 
   if (!employeeId) return null;
 
-  const canEdit =
-    userRole === 'SUPER_ADMIN' ||
-    userRole === 'HR_ADMIN' ||
-    userRole === 'PAYROLL_ADMIN';
-  const canDownloadPayslip =
-    userRole === 'SUPER_ADMIN' || userRole === 'PAYROLL_ADMIN';
-  const canCorrectAttendance =
-    userRole === 'SUPER_ADMIN' || userRole === 'HR_ADMIN';
+  const canEdit = can(userRole, 'editProfile') || can(userRole, 'editSalary');
+  const canDownloadPayslip = can(userRole, 'downloadPayslip');
+  const canCorrectAttendance = can(userRole, 'correctAttendance');
   const canDownloadKyc = canRevealKyc(userRole);
 
   const todayWorked = data
@@ -242,7 +238,7 @@ export function EmployeeOverviewDrawer({
                     onClick={() => onEditSalary(data.employee)}
                     className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0"
                   >
-                    {userRole === 'HR_ADMIN' ? 'Edit Profile' : 'Edit Salary'}
+                    {can(userRole, 'editSalary') ? 'Edit Salary' : 'Edit Profile'}
                   </button>
                 )}
               </div>

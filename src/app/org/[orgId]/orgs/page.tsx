@@ -10,6 +10,7 @@ import { Modal, RoleBadge } from '@/components/ui/BadgesAndModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { NumberInput } from '@/components/ui/NumberInput';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
+import type { OrgRole } from '@/models/OrganizationMembership';
 import { strongPasswordSchema } from '@/lib/validators/auth';
 
 interface MemberItem {
@@ -36,7 +37,7 @@ export default function OrgsPage() {
   const [memberPassword, setMemberPassword] = useState('');
   const [showMemberPass, setShowMemberPass] = useState(false);
   const [memberRole, setMemberRole] = useState<
-    'HR_ADMIN' | 'PAYROLL_ADMIN' | 'SUPER_ADMIN' | 'PUNCH_OPERATOR'
+    OrgRole
   >('HR_ADMIN');
   const [addingMember, setAddingMember] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
@@ -81,7 +82,7 @@ export default function OrgsPage() {
   }
 
   function openMemberModal(
-    defaultRole: 'HR_ADMIN' | 'PAYROLL_ADMIN' | 'SUPER_ADMIN' | 'PUNCH_OPERATOR'
+    defaultRole: OrgRole
   ) {
     setMemberRole(defaultRole);
     setMemberName('');
@@ -415,13 +416,7 @@ export default function OrgsPage() {
             <select id="member-role" name="role"
               value={memberRole}
               onChange={(e) =>
-                setMemberRole(
-                  e.target.value as
-                    | 'HR_ADMIN'
-                    | 'PAYROLL_ADMIN'
-                    | 'SUPER_ADMIN'
-                    | 'PUNCH_OPERATOR'
-                )
+                setMemberRole(e.target.value as OrgRole)
               }
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50"
             >
@@ -430,6 +425,7 @@ export default function OrgsPage() {
               </option>
               <option value="HR_ADMIN">HR Admin</option>
               <option value="PAYROLL_ADMIN">Payroll Admin</option>
+              <option value="MANAGER">Manager</option>
               <option value="SUPER_ADMIN">Super Admin</option>
             </select>
           </div>

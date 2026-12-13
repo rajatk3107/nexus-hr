@@ -34,6 +34,7 @@ import { CreateOrgModal } from '@/components/modals/CreateOrgModal';
 import { OrgProvider } from './OrgContext';
 import { usePendingNavigation } from '@/hooks/usePendingNavigation';
 import { cn } from '@/lib/utils';
+import { can } from '@/lib/permissions';
 
 function LinkPendingSpinner() {
   const { pending } = useLinkStatus();
@@ -54,7 +55,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-function getNavForRole(
+export function getNavForRole(
   orgId: string,
   role: AuthMembership['role'],
   pathname: string
@@ -158,6 +159,33 @@ function getNavForRole(
       icon: Wallet,
     },
   ];
+
+  if (role === 'MANAGER') {
+    // Managers only see the people they manage: no payroll page.
+    return {
+      mode: 'admin',
+      items: [
+        ...adminItems.filter((i) => i.id !== 'payroll'),
+        {
+      id: 'desk',
+      href: `/org/${orgId}/desk`,
+      label: 'Punch Desk',
+      short: 'Desk',
+      icon: Fingerprint,
+    },
+      ],
+    };
+  }
+
+  if (can(role, 'punchOthers')) {
+    adminItems.push({
+      id: 'desk',
+      href: `/org/${orgId}/desk`,
+      label: 'Punch Desk',
+      short: 'Desk',
+      icon: Fingerprint,
+    });
+  }
 
   if (role === 'SUPER_ADMIN') {
     adminItems.push({
@@ -272,9 +300,13 @@ function getRoleRedirect(
       return isDeskPath ? null : `/org/${orgId}/desk`;
     case 'EMPLOYEE':
       return isMePath ? null : `/org/${orgId}/me/punch`;
+    case 'MANAGER':
+      return isOrgsPath || pathname.startsWith(`/org/${orgId}/payroll`)
+        ? getDefaultRouteForMembership(membership)
+        : null;
     case 'HR_ADMIN':
     case 'PAYROLL_ADMIN':
-      return isOrgsPath || isDeskPath ? getDefaultRouteForMembership(membership) : null;
+      return isOrgsPath ? getDefaultRouteForMembership(membership) : null;
     default:
       return null;
   }
@@ -355,7 +387,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isRestrictedDesk = role === 'PUNCH_OPERATOR';
   const canSwitchOrgs = !isRestrictedDesk && role !== 'EMPLOYEE';
-  const canCreateOrg = role === 'SUPER_ADMIN';
+  const canCreateOrg = can(role, 'manageMembers');
   const { items: navItems, mode } = getNavForRole(org.id, role, pathname);
   const headerMeta = getPageHeaderMeta(
     pathname,
@@ -548,22 +580,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
 
-            {role === 'SUPER_ADMIN' && !isRestrictedDesk && mode === 'admin' && (
-              <div className="pt-2 mt-2 border-t border-slate-100">
-                <Link
-                  href={`/org/${org.id}/desk`}
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    nav.start(`/org/${org.id}/desk`);
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition"
-                >
-                  <Fingerprint className="w-4 h-4 text-slate-400" />
-                  <span>Open Punch Desk</span>
-                  <LinkPendingSpinner />
-                </Link>
-              </div>
-            )}
           </nav>
 
           {/* Active Role Footer + Logout */}
