@@ -35,10 +35,10 @@ describe('readPunchRows', () => {
     expect(r.errors).toEqual([{ row: 2, message: 'Punch out must be after punch in' }]);
   });
   it('rejects invalid time, date, break reason', () => {
-    expect(punches('A,2026-12-10,25:00,26:00,').errors[0].message).toBe('Invalid time');
-    expect(punches('A,2026-12-10,09:00,9:5,').errors[0].message).toBe('Invalid time');
-    expect(punches('A,2026-02-30,09:00,10:00,').errors[0].message).toBe('Invalid date');
-    expect(punches('A,12/10/2026,09:00,10:00,').errors[0].message).toBe('Invalid date');
+    expect(punches('A,2026-12-10,25:00,26:00,').errors[0].message).toBe('Invalid time (use 24-hour HH:MM)');
+    expect(punches('A,2026-12-10,09:00,9:5,').errors[0].message).toBe('Invalid time (use 24-hour HH:MM)');
+    expect(punches('A,2026-02-30,09:00,10:00,').errors[0].message).toBe('Invalid date (use YYYY-MM-DD)');
+    expect(punches('A,12/10/2026,09:00,10:00,').errors[0].message).toBe('Invalid date (use YYYY-MM-DD)');
     expect(punches('A,2026-12-10,09:00,10:00,Coffee').errors[0].message).toBe(
       'Unknown break reason',
     );
@@ -77,7 +77,7 @@ describe('readPunchRows', () => {
   });
   it('numbers rows by parsed line, header is row 1 (blank lines not counted)', () => {
     const r = punches('A,2026-12-10,09:00,10:00,', '', 'A,2026-12-10,bad,10:00,');
-    expect(r.errors).toEqual([{ row: 3, message: 'Invalid time' }]);
+    expect(r.errors).toEqual([{ row: 3, message: 'Invalid time (use 24-hour HH:MM)' }]);
   });
 });
 
@@ -132,7 +132,7 @@ describe('readRevenueRows', () => {
   it('rejects remark over 500 chars and bad date', () => {
     expect(rv(`A,2026-12-10,5,${'x'.repeat(501)}`).errors[0].message).toMatch(/500/);
     expect(rv(`A,2026-12-10,5,${'x'.repeat(500)}`).errors).toEqual([]);
-    expect(rv('A,2026-02-30,5,').errors[0].message).toBe('Invalid date');
+    expect(rv('A,2026-02-30,5,').errors[0].message).toBe('Invalid date (use YYYY-MM-DD)');
   });
   it('parses without the optional remark column', () => {
     const r = readRevenueRows(parseCsv('employee_code,date,amount\nA,2026-12-10,5'));

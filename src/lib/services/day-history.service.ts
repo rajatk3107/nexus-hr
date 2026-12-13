@@ -103,7 +103,7 @@ export async function getDayHistory(
     let status: DayHistoryStatus;
     if (!day || sessions.length === 0) {
       status = day?.dayStatus === 'LEAVE' ? 'LEAVE' : 'ABSENT';
-    } else if (day.missingPunchFlag) {
+    } else if (day.missingPunchFlag || (!isToday && sessions.some((s) => !s.outAt))) {
       status = 'MISSING_PUNCH_OUT';
     } else if (sessions.some((s) => !s.outAt)) {
       status = 'WORKING';

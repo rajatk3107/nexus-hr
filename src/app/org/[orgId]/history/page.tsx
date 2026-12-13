@@ -12,6 +12,7 @@ import {
   getDateKeyInTimezone,
 } from '@/lib/domain/attendance';
 import { formatMoney } from '@/lib/domain/salary';
+import { isValidDateKey } from '@/lib/validators/revenue';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -67,7 +68,7 @@ function HistoryContent() {
   const todayKey = getDateKeyInTimezone(org.timezone, new Date());
   const rawDate = searchParams.get('date');
   const date =
-    rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate <= todayKey
+    rawDate && isValidDateKey(rawDate) && rawDate <= todayKey
       ? rawDate
       : todayKey;
 
@@ -157,6 +158,7 @@ function HistoryContent() {
     entriesByEmployee.set(e.employeeId, list);
   }
   const totalPunches = data.rows.reduce((a, r) => a + r.punchCount, 0);
+  const visibleWorkedSec = data.rows.reduce((a, r) => a + r.workedSec, 0);
   const colSpan = 8;
 
   function fixPunch(row: DayHistoryRow) {
@@ -380,7 +382,14 @@ function HistoryContent() {
               <td className="p-3">Total</td>
               <td className="p-3" />
               <td className="p-3" />
-              <td className="p-3 font-mono">{formatHM(data.totals.workedSec)}</td>
+              <td className="p-3 font-mono">
+                {formatHM(data.totals.workedSec)}
+                {Math.round(data.totals.workedSec) !== Math.round(visibleWorkedSec) && (
+                  <span className="block font-sans text-[10px] font-normal text-slate-500">
+                    includes inactive employees
+                  </span>
+                )}
+              </td>
               <td className="p-3">{totalPunches}</td>
               <td className="p-3">{canReadRevenue ? money(data.totals.revenue) : '—'}</td>
               <td className="p-3">

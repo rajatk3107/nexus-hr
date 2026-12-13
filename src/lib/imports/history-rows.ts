@@ -91,10 +91,10 @@ export function readPunchRows(table: string[][]): {
     const employeeCode = get('employee_code').toUpperCase();
     if (!employeeCode) { fail('Employee code is required'); continue; }
     const dateKey = get('date');
-    if (!isValidDateKey(dateKey)) { fail('Invalid date'); continue; }
+    if (!isValidDateKey(dateKey)) { fail('Invalid date (use YYYY-MM-DD)'); continue; }
     const punchIn = normaliseTime(get('punch_in'));
     const punchOut = normaliseTime(get('punch_out'));
-    if (!punchIn || !punchOut) { fail('Invalid time'); continue; }
+    if (!punchIn || !punchOut) { fail('Invalid time (use 24-hour HH:MM)'); continue; }
     if (punchOut <= punchIn) { fail('Punch out must be after punch in'); continue; }
     const rawReason = get('break_reason');
     let breakReason: PunchRow['breakReason'] = null;
@@ -128,7 +128,7 @@ export function readRevenueRows(table: string[][]): {
     const employeeCode = get('employee_code').toUpperCase();
     if (!employeeCode) { fail('Employee code is required'); continue; }
     const dateKey = get('date');
-    if (!isValidDateKey(dateKey)) { fail('Invalid date'); continue; }
+    if (!isValidDateKey(dateKey)) { fail('Invalid date (use YYYY-MM-DD)'); continue; }
 
     const rawAmount = get('amount');
     if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(rawAmount)) { fail('Amount must be a number'); continue; }

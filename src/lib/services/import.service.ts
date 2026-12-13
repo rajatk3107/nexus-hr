@@ -317,7 +317,11 @@ async function writePunchDays(
             orgId,
             __v: day.existing.version ?? { $exists: false },
           },
-          update: { $set: fields, $inc: { __v: 1 } },
+          update: {
+            $set: fields,
+            $unset: { correctionNote: 1 },
+            $inc: { __v: 1 },
+          },
         },
       });
     } else {

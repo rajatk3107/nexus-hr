@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { ApiClientError, apiFetch } from '@/lib/api-client';
 import { useToast } from '@/components/Providers';
 import { Modal } from '@/components/ui/BadgesAndModal';
 import { SAMPLE_CSV } from '@/lib/imports/samples';
@@ -127,7 +127,23 @@ function UploadHistoryInner({
       onImported();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save');
+      if (err instanceof ApiClientError && err.code === 'CONFLICT_CHOICE_REQUIRED') {
+        // Data changed since the preview: refresh it so the skip/replace
+        // question shows again, and drop the stale choice.
+        setConflictMode(null);
+        try {
+          const fresh = await apiFetch<ImportPreview>(endpoint(kind), {
+            method: 'POST',
+            body: JSON.stringify({ csv, mode: 'preview' }),
+          });
+          setPreview(fresh);
+          setError('Some days changed while you were reviewing. Please choose again.');
+        } catch (e2) {
+          setError(e2 instanceof Error ? e2.message : 'Could not refresh the preview');
+        }
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not save');
+      }
       savingRef.current = false;
       setSaving(false);
     }

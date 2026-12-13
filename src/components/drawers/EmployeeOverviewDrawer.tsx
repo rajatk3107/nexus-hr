@@ -270,6 +270,7 @@ export function EmployeeOverviewDrawer({
                 </div>
                 <div className="flex flex-col gap-2 shrink-0">
                   {canPunch &&
+                    data.employee.isActive &&
                     (isWorking ? (
                       <button
                         type="button"

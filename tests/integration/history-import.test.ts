@@ -269,6 +269,7 @@ describe('punch history import', () => {
       newBreakReason: 'End of Shift',
       note: 'earlier fix',
     });
+    await AttendanceDay.updateOne({ _id: missing!._id }, { correctionNote: 'earlier fix' });
     const csv = [PUNCH_HEADER, `APX-103,${missing!.dateKey},09:15,17:15,`].join('\n');
 
     const preview = await json(await upload(HR, 'punches', { csv, mode: 'preview' }));
@@ -279,6 +280,7 @@ describe('punch history import', () => {
     const after = await AttendanceDay.findById(seed.missingDayId).lean();
     expect(after!.missingPunchFlag).toBe(false);
     expect(after!.dayStatus).toBe('CLOCKED_OUT');
+    expect(after!.correctionNote).toBeUndefined();
     expect(after!.sessions).toHaveLength(1);
     expect(after!.sessions[0].source).toBe('IMPORT');
     expect(after!.totalWorkedSec).toBe(8 * 3600);
@@ -296,7 +298,7 @@ describe('punch history import', () => {
     ].join('\n');
     const preview = await json(await upload(HR, 'punches', { csv, mode: 'preview' }));
     expect(preview.data!.errors).toEqual([
-      { row: 3, message: 'Invalid time' },
+      { row: 3, message: 'Invalid time (use 24-hour HH:MM)' },
       { row: 6, message: 'Overlaps another session on the same day' },
     ]);
     expect(preview.data!.heldBack).toEqual(

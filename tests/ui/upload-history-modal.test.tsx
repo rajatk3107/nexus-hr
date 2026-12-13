@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Providers } from '@/components/Providers';
+import { ApiClientError } from '@/lib/api-client';
 import { UploadHistoryModal } from '@/components/modals/UploadHistoryModal';
 import { SAMPLE_CSV } from '@/lib/imports/samples';
 import type { ImportPreview } from '@/lib/services/import.service';
@@ -88,6 +89,28 @@ describe('UploadHistoryModal', () => {
     expect(await screen.findByText('Saved 4 rows for 2 employee-days')).toBeInTheDocument();
   });
 
+  it('re-runs the preview when commit reports a late conflict', async () => {
+    setup();
+    apiFetch.mockResolvedValueOnce(preview());
+    await chooseFile('csv-body');
+    apiFetch.mockRejectedValueOnce(
+      new ApiClientError(409, 'Choose skip or replace', 'CONFLICT_CHOICE_REQUIRED')
+    );
+    apiFetch.mockResolvedValueOnce(preview({ conflicts: conflicts3 }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(apiFetch.mock.calls[2][1].body)).toEqual({
+      csv: 'csv-body',
+      mode: 'preview',
+    });
+    expect(
+      await screen.findByText(
+        '3 employee-days already have punches. What should happen to all of them?'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('shows no question without conflicts and enables Save', async () => {
     setup();
     apiFetch.mockResolvedValueOnce(preview());
@@ -137,13 +160,13 @@ describe('UploadHistoryModal', () => {
     setup();
     apiFetch.mockResolvedValueOnce(
       preview({
-        errors: [{ row: 7, message: 'Invalid time' }],
+        errors: [{ row: 7, message: 'Invalid time (use 24-hour HH:MM)' }],
         heldBack: [{ employeeCode: 'APX-102', dateKey: '2026-12-09' }],
         ready: { employeeDays: 0, rows: 0 },
       })
     );
     await chooseFile();
-    expect(await screen.findByText('Row 7: Invalid time')).toBeInTheDocument();
+    expect(await screen.findByText('Row 7: Invalid time (use 24-hour HH:MM)')).toBeInTheDocument();
     expect(screen.getByText(/APX-102/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });

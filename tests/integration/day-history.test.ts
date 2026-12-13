@@ -202,6 +202,28 @@ describe('day history', () => {
     expect(kabir.status).toBe('MISSING_PUNCH_OUT');
   });
 
+  it('past-date open session without the flag is MISSING_PUNCH_OUT', async () => {
+    await addDay(
+      seed.employees.kabir,
+      D,
+      [
+        {
+          sessionId: 'k1',
+          inAt: new Date('2026-01-15T04:00:00Z'),
+          outAt: null,
+          workedSec: 0,
+          breakReason: null,
+          breakDurationSec: 0,
+          source: 'SELF',
+        },
+      ],
+      { dayStatus: 'WORKING', missingPunchFlag: false }
+    );
+    const data = (await (await get(HR, `?date=${D}`)).json()).data;
+    const kabir = data.rows.find((r: { code: string }) => r.code === 'APX-103');
+    expect(kabir.status).toBe('MISSING_PUNCH_OUT');
+  });
+
   it('past-date open session contributes 0 (only closed sessions count)', async () => {
     const t0 = new Date('2026-01-15T04:00:00Z');
     await addDay(
