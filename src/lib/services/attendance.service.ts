@@ -85,7 +85,7 @@ async function saveDay(day: IAttendanceDay) {
   }
 }
 
-function toSessionData(sessions: IAttendanceDay['sessions']): SessionData[] {
+export function toSessionData(sessions: IAttendanceDay['sessions']): SessionData[] {
   return sessions.map((s) => ({
     sessionId: s.sessionId,
     inAt: s.inAt,
