@@ -41,3 +41,6 @@ export {
   isValidDateKey,
 } from './revenue';
 export type { RevenueCreateInput, RevenueUpdateInput } from './revenue';
+
+export { importRequestSchema } from './imports';
+export type { ImportRequestInput } from './imports';

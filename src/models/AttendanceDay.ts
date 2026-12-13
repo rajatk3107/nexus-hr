@@ -15,7 +15,7 @@ export type BreakReason =
   | 'End of Shift'
   | null;
 
-export type PunchSource = 'SELF' | 'DESK' | 'ADMIN_CORRECTION';
+export type PunchSource = 'SELF' | 'DESK' | 'ADMIN_CORRECTION' | 'IMPORT';
 
 export interface ISession {
   sessionId: string;
@@ -60,7 +60,7 @@ const SessionSchema = new Schema<ISession>(
     source: {
       type: String,
       required: true,
-      enum: ['SELF', 'DESK', 'ADMIN_CORRECTION'],
+      enum: ['SELF', 'DESK', 'ADMIN_CORRECTION', 'IMPORT'],
       default: 'SELF',
     },
     operatorName: { type: String },

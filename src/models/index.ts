@@ -42,3 +42,6 @@ export type { IAttendanceCorrectionLog } from './AttendanceCorrectionLog';
 
 export { RevenueEntry } from './RevenueEntry';
 export type { IRevenueEntry, RevenueSource } from './RevenueEntry';
+
+export { ImportLog } from './ImportLog';
+export type { IImportLog, ImportLogKind, ImportConflictMode } from './ImportLog';
