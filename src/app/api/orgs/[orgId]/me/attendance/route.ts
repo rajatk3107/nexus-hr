@@ -7,6 +7,7 @@ import {
   flagPriorMissingPunchOuts,
 } from '@/lib/services/attendance.service';
 import { AttendanceDay, EmployeeProfile, type OrgRole } from '@/models';
+import { revenueByDateForEmployee } from '@/lib/services/revenue.service';
 import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
@@ -59,6 +60,12 @@ export async function GET(
       .sort({ dateKey: -1 })
       .lean();
 
+    const revenueByDate = await revenueByDateForEmployee(orgId, employee._id, month);
+    const monthRevenue =
+      Math.round(
+        [...revenueByDate.values()].reduce((a, b) => a + b, 0) * 100
+      ) / 100;
+
     const todayDoc = monthDays.find((d) => d.dateKey === todayKey) || null;
     const live = deriveLiveDayMetrics(todayDoc, now);
 
@@ -90,6 +97,7 @@ export async function GET(
         totalUnavailableSec: d.totalUnavailableSec,
         missingPunchFlag: d.missingPunchFlag,
         correctionNote: d.correctionNote || null,
+        revenue: revenueByDate.get(d.dateKey) ?? 0,
         sessions: d.sessions.map((s) => ({
           sessionId: s.sessionId,
           inAt: new Date(s.inAt).toISOString(),
@@ -126,6 +134,7 @@ export async function GET(
         monthBreakSec: priorMonthBreakSec + live.breakTodaySec,
       },
       dailyLogs,
+      monthRevenue,
     });
   } catch (error) {
     return handleApiError(error);

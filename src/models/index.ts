@@ -39,3 +39,6 @@ export type { IRateLimit } from './RateLimit';
 
 export { AttendanceCorrectionLog } from './AttendanceCorrectionLog';
 export type { IAttendanceCorrectionLog } from './AttendanceCorrectionLog';
+
+export { RevenueEntry } from './RevenueEntry';
+export type { IRevenueEntry, RevenueSource } from './RevenueEntry';

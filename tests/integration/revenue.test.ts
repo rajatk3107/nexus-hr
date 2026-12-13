@@ -1,0 +1,225 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { seedDatabase, type SeedResult } from '@/scripts/seed-data';
+import { RevenueEntry } from '@/models';
+import {
+  GET as revenueGET,
+  POST as revenuePOST,
+} from '@/app/api/orgs/[orgId]/revenue/route';
+import {
+  DELETE as revenueDELETE,
+  PATCH as revenuePATCH,
+} from '@/app/api/orgs/[orgId]/revenue/[entryId]/route';
+import { GET as meAttendanceGET } from '@/app/api/orgs/[orgId]/me/attendance/route';
+import { getDateKeyInTimezone } from '@/lib/domain/attendance';
+import { sumRevenueByEmployee } from '@/lib/services/revenue.service';
+import {
+  authedRequest,
+  loginAndGetCookies,
+  orgParams,
+  setupTestDatabase,
+} from './helpers';
+
+setupTestDatabase();
+
+const BASE = 'http://localhost:3000/api/orgs';
+const HR = 'sneha.hr@apextech.in';
+const PAYROLL = 'vikram.pay@apextech.in';
+const MANAGER = 'manager@apextech.in';
+const DESK = 'desk@apextech.in';
+const AARAV = 'aarav@apextech.in';
+
+let seed: SeedResult;
+let today: string;
+
+beforeEach(async () => {
+  seed = await seedDatabase({ silent: true });
+  today = getDateKeyInTimezone('Asia/Kolkata', new Date());
+});
+
+const url = (p = '') => `${BASE}/${seed.apexOrgId}/revenue${p}`;
+
+async function post(email: string, body: unknown) {
+  const c = await loginAndGetCookies(email);
+  return revenuePOST(
+    authedRequest(url(), c, { method: 'POST', body }),
+    orgParams({ orgId: seed.apexOrgId })
+  );
+}
+async function list(email: string, qs: string) {
+  const c = await loginAndGetCookies(email);
+  return revenueGET(
+    authedRequest(url(qs), c),
+    orgParams({ orgId: seed.apexOrgId })
+  );
+}
+async function patch(email: string, id: string, body: unknown) {
+  const c = await loginAndGetCookies(email);
+  return revenuePATCH(
+    authedRequest(url(`/${id}`), c, { method: 'PATCH', body }),
+    orgParams({ orgId: seed.apexOrgId, entryId: id })
+  );
+}
+async function del(email: string, id: string) {
+  const c = await loginAndGetCookies(email);
+  return revenueDELETE(
+    authedRequest(url(`/${id}`), c, { method: 'DELETE' }),
+    orgParams({ orgId: seed.apexOrgId, entryId: id })
+  );
+}
+
+describe('revenue entries', () => {
+  it('HR creates an entry and gets the DTO back with creator name', async () => {
+    const res = await post(HR, {
+      employeeId: seed.employees.kabir,
+      dateKey: today,
+      amount: 5000,
+      remark: 'Walk-in',
+    });
+    expect(res.status).toBe(201);
+    const { entry } = (await res.json()).data;
+    expect(entry).toMatchObject({
+      employeeId: seed.employees.kabir,
+      dateKey: today,
+      amount: 5000,
+      remark: 'Walk-in',
+      source: 'MANUAL',
+      createdBy: { name: 'Sneha Nair' },
+    });
+  });
+
+  it('lists all entries for a day and totals them', async () => {
+    for (const amount of [1000, 1500.5, 10.25]) {
+      expect(
+        (await post(HR, { employeeId: seed.employees.kabir, dateKey: today, amount })).status
+      ).toBe(201);
+    }
+    const res = await list(HR, `?date=${today}`);
+    expect(res.status).toBe(200);
+    const { entries, total } = (await res.json()).data;
+    expect(entries).toHaveLength(3);
+    expect(total).toBe(2510.75);
+  });
+
+  it('lists by employee and month', async () => {
+    const res = await list(HR, `?employeeId=${seed.employees.aarav}&month=${today.slice(0, 7)}`);
+    expect(res.status).toBe(200);
+    const { entries, total } = (await res.json()).data;
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+    expect(total).toBe(entries.reduce((s: number, e: { amount: number }) => s + e.amount, 0));
+  });
+
+  it('rejects list requests without a usable query', async () => {
+    expect((await list(HR, '')).status).toBe(400);
+    expect((await list(HR, '?date=nope')).status).toBe(400);
+    expect((await list(HR, `?employeeId=${seed.employees.aarav}&month=2026-13`)).status).toBe(400);
+  });
+
+  it('payroll can create', async () => {
+    const res = await post(PAYROLL, {
+      employeeId: seed.employees.meera,
+      dateKey: today,
+      amount: 100,
+    });
+    expect(res.status).toBe(201);
+  });
+
+  it('manager is scoped to their own people', async () => {
+    expect(
+      (await post(MANAGER, { employeeId: seed.employees.aarav, dateKey: today, amount: 200 })).status
+    ).toBe(201);
+
+    expect(
+      (await post(MANAGER, { employeeId: seed.employees.kabir, dateKey: today, amount: 200 })).status
+    ).toBe(404);
+
+    const kabirRes = await post(HR, {
+      employeeId: seed.employees.kabir,
+      dateKey: today,
+      amount: 900,
+    });
+    const kabirId = (await kabirRes.json()).data.entry.id;
+
+    expect((await patch(MANAGER, kabirId, { amount: 1 })).status).toBe(404);
+    expect((await del(MANAGER, kabirId)).status).toBe(404);
+    expect(await RevenueEntry.countDocuments({ _id: kabirId })).toBe(1);
+
+    const listed = (await (await list(MANAGER, `?date=${today}`)).json()).data;
+    const ids = listed.entries.map((e: { employeeId: string }) => e.employeeId);
+    expect(ids).not.toContain(seed.employees.kabir);
+    expect(ids).toContain(seed.employees.aarav);
+
+    expect(
+      (await list(MANAGER, `?employeeId=${seed.employees.kabir}&month=${today.slice(0, 7)}`)).status
+    ).toBe(404);
+  });
+
+  it('manager can patch and delete an in-scope entry', async () => {
+    const created = await post(MANAGER, {
+      employeeId: seed.employees.priya,
+      dateKey: today,
+      amount: 300,
+    });
+    const id = (await created.json()).data.entry.id;
+    const p = await patch(MANAGER, id, { amount: 350.5, remark: 'fixed' });
+    expect(p.status).toBe(200);
+    expect((await p.json()).data.entry).toMatchObject({ amount: 350.5, remark: 'fixed' });
+    expect((await del(MANAGER, id)).status).toBe(200);
+    expect(await RevenueEntry.countDocuments({ _id: id })).toBe(0);
+  });
+
+  it('punch operator and employees are forbidden', async () => {
+    expect((await list(DESK, `?date=${today}`)).status).toBe(403);
+    expect(
+      (await post(AARAV, { employeeId: seed.employees.aarav, dateKey: today, amount: 5 })).status
+    ).toBe(403);
+  });
+
+  it('validates input', async () => {
+    const tomorrow = new Date(Date.now() + 36 * 3600 * 1000);
+    let tomorrowKey = getDateKeyInTimezone('Asia/Kolkata', tomorrow);
+    if (tomorrowKey <= today) {
+      tomorrowKey = getDateKeyInTimezone('Asia/Kolkata', new Date(Date.now() + 60 * 3600 * 1000));
+    }
+    const base = { employeeId: seed.employees.kabir, dateKey: today, amount: 10 };
+    expect((await post(HR, { ...base, amount: 0 })).status).toBe(400);
+    expect((await post(HR, { ...base, amount: -5 })).status).toBe(400);
+    expect((await post(HR, { ...base, amount: 10.005 })).status).toBe(400);
+    expect((await post(HR, { ...base, remark: 'x'.repeat(501) })).status).toBe(400);
+    expect((await post(HR, { ...base, dateKey: '2026-02-31' })).status).toBe(400);
+    const future = await post(HR, { ...base, dateKey: tomorrowKey });
+    expect(future.status).toBe(400);
+    expect((await future.json()).error.code).toBe('FUTURE_DATE');
+    expect((await post(HR, { ...base, remark: 'x'.repeat(500) })).status).toBe(201);
+  });
+
+  it('sumRevenueByEmployee groups and respects the employee filter', async () => {
+    const all = await sumRevenueByEmployee(seed.apexOrgId, { $gte: `${today.slice(0, 7)}-01`, $lte: `${today.slice(0, 7)}-31` }, null);
+    expect(all.get(seed.employees.aarav)?.count).toBeGreaterThanOrEqual(2);
+    expect(all.has(seed.employees.kabir)).toBe(false);
+  });
+
+  it('me/attendance exposes revenue per day and the month total', async () => {
+    const c = await loginAndGetCookies(AARAV);
+    const res = await meAttendanceGET(
+      authedRequest(`${BASE}/${seed.apexOrgId}/me/attendance`, c),
+      orgParams({ orgId: seed.apexOrgId })
+    );
+    const data = (await res.json()).data;
+    const month = today.slice(0, 7);
+    const rows = await RevenueEntry.find({
+      employeeId: seed.employees.aarav,
+      dateKey: { $gte: `${month}-01`, $lte: `${month}-31` },
+    });
+    const expected = rows.reduce((s, r) => s + r.amount, 0);
+    expect(expected).toBeGreaterThan(0);
+    expect(data.monthRevenue).toBe(expected);
+    const withRevenue = data.dailyLogs.filter((l: { revenue: number }) => l.revenue > 0);
+    expect(withRevenue.length).toBeGreaterThan(0);
+    for (const l of data.dailyLogs) expect(typeof l.revenue).toBe('number');
+    const sample = rows.find((r) => r.dateKey !== today)!;
+    const log = data.dailyLogs.find((l: { dateKey: string }) => l.dateKey === sample.dateKey);
+    expect(log.revenue).toBe(
+      rows.filter((r) => r.dateKey === sample.dateKey).reduce((s, r) => s + r.amount, 0)
+    );
+  });
+});

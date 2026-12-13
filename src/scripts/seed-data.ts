@@ -15,6 +15,7 @@ import {
   Organization,
   OrganizationMembership,
   RefreshSession,
+  RevenueEntry,
   User,
 } from "@/models";
 
@@ -38,6 +39,7 @@ export async function seedDatabase(options?: {
     RateLimit.deleteMany({}),
     DeskAuditLog.deleteMany({}),
     AttendanceDay.deleteMany({}),
+    RevenueEntry.deleteMany({}),
     EmployeeProfile.deleteMany({}),
     OrganizationMembership.deleteMany({}),
     Organization.deleteMany({}),
@@ -754,6 +756,30 @@ export async function seedDatabase(options?: {
     totalUnavailableSec: 0,
     missingPunchFlag: true,
   });
+
+  // Revenue entries for Aarav and Priya on prior days
+  const revenueRow = (
+    employeeId: typeof aarav._id,
+    dateKey: string,
+    amount: number,
+    remark: string
+  ) => ({
+    orgId: apexOrg._id,
+    employeeId,
+    dateKey,
+    amount,
+    remark,
+    createdByUserId: sneha._id,
+    updatedByUserId: sneha._id,
+    source: "MANUAL" as const,
+  });
+  await RevenueEntry.insertMany([
+    revenueRow(aarav._id, prev1, 12500, "Enterprise renewal"),
+    revenueRow(aarav._id, prev2, 8200.5, "Walk-in sale"),
+    revenueRow(aarav._id, prev2, 1500, "Add-on licences"),
+    revenueRow(priya._id, prev1, 9800, "Retail counter"),
+    revenueRow(priya._id, prev2, 4300.75, "Referral deal"),
+  ]);
 
   if (!options?.silent) {
     console.log("\n================================================");

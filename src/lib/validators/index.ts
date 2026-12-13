@@ -34,3 +34,10 @@ export type {
   DeskPunchOutInput,
   CorrectionInput,
 } from './attendance';
+
+export {
+  revenueCreateSchema,
+  revenueUpdateSchema,
+  isValidDateKey,
+} from './revenue';
+export type { RevenueCreateInput, RevenueUpdateInput } from './revenue';
