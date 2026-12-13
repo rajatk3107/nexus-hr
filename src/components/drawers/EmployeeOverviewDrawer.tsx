@@ -17,6 +17,7 @@ import { canRevealKyc } from '@/lib/kyc-roles';
 import { can } from '@/lib/permissions';
 import { useToast } from '@/components/Providers';
 import { EmployeeRevenueSection } from '@/components/revenue/EmployeeRevenueSection';
+import { EmployeeDayView } from '@/components/history/EmployeeDayView';
 import {
   PunchOutReasonModal,
   type BreakReasonOption,
@@ -456,6 +457,22 @@ export function EmployeeOverviewDrawer({
                   currency={org.currency}
                   canWrite={can(userRole, 'writeRevenue')}
                 />
+              )}
+
+              {can(userRole, 'viewDayHistory') && (
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 mb-2">Day history</h3>
+                  <EmployeeDayView
+                    key={data.employee.id}
+                    orgId={org.id}
+                    subjectKey={data.employee.id}
+                    endpoint={`/api/orgs/${org.id}/employees/${data.employee.id}/day`}
+                    timezone={org.timezone}
+                    todayKey={getDateKeyInTimezone(org.timezone)}
+                    symbol={org.symbol}
+                    currency={org.currency}
+                  />
+                </div>
               )}
 
               {/* KYC & Identity Documents */}

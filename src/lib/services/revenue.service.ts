@@ -155,6 +155,24 @@ export async function deleteRevenueEntry(
   await entry.deleteOne();
 }
 
+/**
+ * Entries for one employee on one date, by time. No scope check: callers
+ * pass an employee they have already verified the requester may see.
+ */
+export async function listRevenueForEmployeeDay(
+  orgId: string,
+  employeeId: Types.ObjectId,
+  dateKey: string
+): Promise<RevenueEntryDTO[]> {
+  await connectDB();
+  const entries = await RevenueEntry.find({
+    orgId: new Types.ObjectId(orgId),
+    employeeId,
+    dateKey,
+  }).sort({ time: 1, createdAt: 1 });
+  return toDTOs(entries);
+}
+
 /** Totals per employee over a date filter. `employeeIds: null` = unrestricted. */
 export async function sumRevenueByEmployee(
   orgId: string,

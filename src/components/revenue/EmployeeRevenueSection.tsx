@@ -47,6 +47,7 @@ export function EmployeeRevenueSection({
   function refresh() {
     qc.invalidateQueries({ queryKey: ['revenue', orgId] });
     qc.invalidateQueries({ queryKey: ['day-history', orgId] });
+    qc.invalidateQueries({ queryKey: ['org', orgId, 'employee-day'] });
     setFormEntry(null);
   }
 

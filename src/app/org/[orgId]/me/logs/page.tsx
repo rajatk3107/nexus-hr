@@ -10,6 +10,8 @@ import {
   useLiveTicker,
 } from '@/hooks/useLiveTicker';
 import { formatMoney } from '@/lib/domain/salary';
+import { getDateKeyInTimezone } from '@/lib/domain/attendance';
+import { EmployeeDayView } from '@/components/history/EmployeeDayView';
 import { useOrg } from '@/components/layout/OrgContext';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
@@ -100,6 +102,19 @@ export default function MeLogsPage() {
         <div className="text-lg font-bold text-slate-900">
           {formatMoney(data.monthRevenue ?? 0, org.symbol, org.currency)}
         </div>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <h3 className="text-sm font-bold text-slate-900">Look up a day</h3>
+        <EmployeeDayView
+          orgId={org.id}
+          subjectKey="me"
+          endpoint={`/api/orgs/${org.id}/me/day`}
+          timezone={org.timezone}
+          todayKey={getDateKeyInTimezone(org.timezone)}
+          symbol={org.symbol}
+          currency={org.currency}
+        />
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">

@@ -4,8 +4,18 @@ import type { OrgAuthContext } from '@/lib/auth/rbac';
 import { employeeScopeFilter } from '@/lib/auth/scope';
 import { connectDB } from '@/lib/db';
 import { calculateTotalWorkedSec, getDateKeyInTimezone } from '@/lib/domain/attendance';
-import { AttendanceDay, EmployeeProfile } from '@/models';
-import { sumRevenueByEmployee } from './revenue.service';
+import {
+  AttendanceDay,
+  EmployeeProfile,
+  type IAttendanceDay,
+  type IEmployeeProfile,
+  type IOrganization,
+} from '@/models';
+import {
+  listRevenueForEmployeeDay,
+  sumRevenueByEmployee,
+  type RevenueEntryDTO,
+} from './revenue.service';
 import { toSessionData } from './attendance.service';
 import { isValidDateKey } from '@/lib/validators/revenue';
 
@@ -52,17 +62,78 @@ export interface DayHistory {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+type RowEmployee = Pick<
+  IEmployeeProfile,
+  'code' | 'name' | 'department' | 'avatarInitials' | 'avatarColor'
+> & { _id: Types.ObjectId };
+
+type RowDay = Pick<IAttendanceDay, 'sessions' | 'dayStatus' | 'missingPunchFlag'> & {
+  _id: Types.ObjectId;
+};
+
+/** One employee's figures for one date. Open sessions count live only for today. */
+function buildDayRow(
+  emp: RowEmployee,
+  day: RowDay | undefined,
+  rev: { total: number; count: number },
+  isToday: boolean,
+  now: Date
+): DayHistoryRow {
+  const sessions = day?.sessions ?? [];
+  const countable = isToday ? sessions : sessions.filter((s) => s.outAt);
+  const worked = calculateTotalWorkedSec(toSessionData(countable), now);
+
+  let status: DayHistoryStatus;
+  if (!day || sessions.length === 0) {
+    status = day?.dayStatus === 'LEAVE' ? 'LEAVE' : 'ABSENT';
+  } else if (day.missingPunchFlag || (!isToday && sessions.some((s) => !s.outAt))) {
+    status = 'MISSING_PUNCH_OUT';
+  } else if (sessions.some((s) => !s.outAt)) {
+    status = 'WORKING';
+  } else {
+    status = 'PRESENT';
+  }
+
+  const last = sessions[sessions.length - 1];
+  return {
+    employeeId: emp._id.toString(),
+    code: emp.code,
+    name: emp.name,
+    department: emp.department,
+    avatarInitials: emp.avatarInitials,
+    avatarColor: emp.avatarColor,
+    dayId: day ? day._id.toString() : null,
+    status,
+    firstInAt: sessions.length ? new Date(sessions[0].inAt).toISOString() : null,
+    lastOutAt: last?.outAt ? new Date(last.outAt).toISOString() : null,
+    workedSec: worked,
+    punchCount: sessions.length,
+    revenueTotal: rev.total,
+    revenueCount: rev.count,
+    sessions: sessions.map((s) => ({
+      sessionId: s.sessionId,
+      inAt: new Date(s.inAt).toISOString(),
+      outAt: s.outAt ? new Date(s.outAt).toISOString() : null,
+      breakReason: s.breakReason ?? null,
+    })),
+  };
+}
+
+function assertHistoryDate(timezone: string, dateKey: string, now: Date) {
+  if (!isValidDateKey(dateKey)) {
+    throw new HttpError(400, 'date must be in YYYY-MM-DD format', 'INVALID_DATE');
+  }
+  if (dateKey > getDateKeyInTimezone(timezone, now)) {
+    throw new HttpError(400, 'Day history is not available for a future date', 'FUTURE_DATE');
+  }
+}
+
 export async function getDayHistory(
   ctx: OrgAuthContext,
   dateKey: string,
   now: Date = new Date()
 ): Promise<DayHistory> {
-  if (!isValidDateKey(dateKey)) {
-    throw new HttpError(400, 'date must be in YYYY-MM-DD format', 'INVALID_DATE');
-  }
-  if (dateKey > getDateKeyInTimezone(ctx.org.timezone, now)) {
-    throw new HttpError(400, 'Day history is not available for a future date', 'FUTURE_DATE');
-  }
+  assertHistoryDate(ctx.org.timezone, dateKey, now);
   await connectDB();
   const orgId = ctx.org._id.toString();
   // Open sessions only count live for today; on past dates they contribute 0.
@@ -91,50 +162,18 @@ export async function getDayHistory(
 
   for (const emp of employees) {
     const id = emp._id.toString();
-    const day = dayByEmployee.get(id);
-    const sessions = day?.sessions ?? [];
-    const countable = isToday ? sessions : sessions.filter((s) => s.outAt);
-    const worked = calculateTotalWorkedSec(toSessionData(countable), now);
-    const rev = revenue.get(id) ?? { total: 0, count: 0 };
-    workedSec += worked;
-    revenueTotal += rev.total;
+    const row = buildDayRow(
+      emp,
+      dayByEmployee.get(id),
+      revenue.get(id) ?? { total: 0, count: 0 },
+      isToday,
+      now
+    );
+    workedSec += row.workedSec;
+    revenueTotal += row.revenueTotal;
     if (!emp.isActive) continue;
-
-    let status: DayHistoryStatus;
-    if (!day || sessions.length === 0) {
-      status = day?.dayStatus === 'LEAVE' ? 'LEAVE' : 'ABSENT';
-    } else if (day.missingPunchFlag || (!isToday && sessions.some((s) => !s.outAt))) {
-      status = 'MISSING_PUNCH_OUT';
-    } else if (sessions.some((s) => !s.outAt)) {
-      status = 'WORKING';
-    } else {
-      status = 'PRESENT';
-    }
-    if (sessions.length > 0) present += 1;
-
-    const last = sessions[sessions.length - 1];
-    rows.push({
-      employeeId: id,
-      code: emp.code,
-      name: emp.name,
-      department: emp.department,
-      avatarInitials: emp.avatarInitials,
-      avatarColor: emp.avatarColor,
-      dayId: day ? day._id.toString() : null,
-      status,
-      firstInAt: sessions.length ? sessions[0].inAt.toISOString() : null,
-      lastOutAt: last?.outAt ? last.outAt.toISOString() : null,
-      workedSec: worked,
-      punchCount: sessions.length,
-      revenueTotal: rev.total,
-      revenueCount: rev.count,
-      sessions: sessions.map((s) => ({
-        sessionId: s.sessionId,
-        inAt: s.inAt.toISOString(),
-        outAt: s.outAt ? s.outAt.toISOString() : null,
-        breakReason: s.breakReason ?? null,
-      })),
-    });
+    if (row.punchCount > 0) present += 1;
+    rows.push(row);
   }
 
   rows.sort((a, b) => a.code.localeCompare(b.code));
@@ -147,5 +186,44 @@ export async function getDayHistory(
       revenue: round2(revenueTotal),
     },
     rows,
+  };
+}
+
+export interface EmployeeDay {
+  dateKey: string;
+  row: DayHistoryRow;
+  entries: RevenueEntryDTO[];
+}
+
+/**
+ * One employee's punches, hours and revenue entries for one date. Callers
+ * must have already checked that the employee is visible to them.
+ */
+export async function getEmployeeDay(
+  org: IOrganization,
+  employee: RowEmployee,
+  dateKey: string,
+  now: Date = new Date()
+): Promise<EmployeeDay> {
+  assertHistoryDate(org.timezone, dateKey, now);
+  await connectDB();
+  const orgId = org._id.toString();
+  const isToday = dateKey === getDateKeyInTimezone(org.timezone, now);
+  const [day, entries] = await Promise.all([
+    AttendanceDay.findOne({
+      orgId: new Types.ObjectId(orgId),
+      employeeId: employee._id,
+      dateKey,
+    }).lean(),
+    listRevenueForEmployeeDay(orgId, employee._id, dateKey),
+  ]);
+  const rev = {
+    total: round2(entries.reduce((sum, e) => sum + e.amount, 0)),
+    count: entries.length,
+  };
+  return {
+    dateKey,
+    row: buildDayRow(employee, day ?? undefined, rev, isToday, now),
+    entries,
   };
 }
