@@ -65,6 +65,8 @@ export async function getDayHistory(
   }
   await connectDB();
   const orgId = ctx.org._id.toString();
+  // Open sessions only count live for today; on past dates they contribute 0.
+  const isToday = dateKey === getDateKeyInTimezone(ctx.org.timezone, now);
 
   // Totals cover every in-scope employee (active or not); rows only active ones.
   const employees = await EmployeeProfile.find(employeeScopeFilter(ctx))
@@ -91,7 +93,8 @@ export async function getDayHistory(
     const id = emp._id.toString();
     const day = dayByEmployee.get(id);
     const sessions = day?.sessions ?? [];
-    const worked = calculateTotalWorkedSec(toSessionData(sessions), now);
+    const countable = isToday ? sessions : sessions.filter((s) => s.outAt);
+    const worked = calculateTotalWorkedSec(toSessionData(countable), now);
     const rev = revenue.get(id) ?? { total: 0, count: 0 };
     workedSec += worked;
     revenueTotal += rev.total;

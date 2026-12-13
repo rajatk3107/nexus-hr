@@ -151,9 +151,10 @@ describe('day history', () => {
   });
 
   it('open session today is WORKING with live worked time', async () => {
-    const today = getDateKeyInTimezone(TZ, new Date());
+    const now = new Date();
+    const today = getDateKeyInTimezone(TZ, now);
     await AttendanceDay.deleteMany({ employeeId: oid(seed.employees.aarav), dateKey: today });
-    const inAt = new Date(Date.now() - 2 * H);
+    const inAt = new Date(now.getTime() - 2 * H);
     await addDay(
       seed.employees.aarav,
       today,
@@ -199,6 +200,32 @@ describe('day history', () => {
     const data = (await (await get(HR, `?date=${D}`)).json()).data;
     const kabir = data.rows.find((r: { code: string }) => r.code === 'APX-103');
     expect(kabir.status).toBe('MISSING_PUNCH_OUT');
+  });
+
+  it('past-date open session contributes 0 (only closed sessions count)', async () => {
+    const t0 = new Date('2026-01-15T04:00:00Z');
+    await addDay(
+      seed.employees.kabir,
+      D,
+      [
+        closedSession('k1', t0, 2),
+        {
+          sessionId: 'k2',
+          inAt: new Date(t0.getTime() + 3 * H),
+          outAt: null,
+          workedSec: 0,
+          breakReason: null,
+          breakDurationSec: 0,
+          source: 'SELF',
+        },
+      ],
+      { dayStatus: 'MISSING_PUNCH_OUT', missingPunchFlag: true }
+    );
+    const data = (await (await get(HR, `?date=${D}`)).json()).data;
+    const kabir = data.rows.find((r: { code: string }) => r.code === 'APX-103');
+    expect(kabir.status).toBe('MISSING_PUNCH_OUT');
+    expect(kabir.workedSec).toBe(7200);
+    expect(data.totals.workedSec).toBe(7200);
   });
 
   it('LEAVE day with no sessions is LEAVE', async () => {
