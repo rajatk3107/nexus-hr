@@ -187,7 +187,11 @@ export async function PATCH(
     }
 
     if (can(membership.role, 'assignManager') && parsed.managerUserId !== undefined) {
-      await assertAssignableManager(orgId, parsed.managerUserId);
+      // An unchanged assignment is always accepted, even if that manager has
+      // since been deactivated, so unrelated edits are never blocked.
+      if ((parsed.managerUserId ?? null) !== (employee.managerUserId?.toString() ?? null)) {
+        await assertAssignableManager(orgId, parsed.managerUserId);
+      }
       employee.managerUserId = parsed.managerUserId
         ? new mongoose.Types.ObjectId(parsed.managerUserId)
         : null;

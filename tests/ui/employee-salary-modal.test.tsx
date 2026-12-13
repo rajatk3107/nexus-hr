@@ -166,4 +166,27 @@ describe('EmployeeSalaryModal', () => {
     );
     expect(within(select).getByRole('option', { name: 'No manager' })).toBeInTheDocument();
   });
+
+  it('shows an inactive current manager truthfully and does not resend it', async () => {
+    const calls = mockFetch();
+    render(
+      <Providers>
+        <EmployeeSalaryModal
+          open
+          org={org}
+          userRole="HR_ADMIN"
+          employee={{ ...employee, manager: { userId: 'u9', name: 'Old Boss', active: false } }}
+          onClose={() => {}}
+          onSaved={() => {}}
+        />
+      </Providers>
+    );
+    const select = (await screen.findByLabelText('Manager')) as HTMLSelectElement;
+    expect(within(select).getByRole('option', { name: 'Old Boss (inactive)' })).toBeInTheDocument();
+    expect(select.value).toBe('u9');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(true));
+    const payload = JSON.parse(String(calls.find((c) => c.init?.method === 'PATCH')!.init?.body));
+    expect(payload).not.toHaveProperty('managerUserId');
+  });
 });

@@ -396,7 +396,12 @@ function EmployeeSalaryModalInner({
           payload.monthlyOffDays = monthlyOffDays;
           payload.kyc = kycPayload;
         }
-        if (canAssignManager) payload.managerUserId = managerUserId;
+        if (
+          canAssignManager &&
+          managerUserId !== (employee.manager?.userId ?? null)
+        ) {
+          payload.managerUserId = managerUserId;
+        }
         if (canEditSalary) {
           payload.salary = {
             taxRegime,
@@ -583,6 +588,14 @@ function EmployeeSalaryModalInner({
                   className={fieldClass}
                 >
                   <option value="">No manager</option>
+                  {employee?.manager &&
+                    !(managersData?.managers ?? []).some(
+                      (m) => m.userId === employee.manager!.userId
+                    ) && (
+                      <option value={employee.manager.userId}>
+                        {employee.manager.name} (inactive)
+                      </option>
+                    )}
                   {(managersData?.managers ?? []).map((m) => (
                     <option key={m.userId} value={m.userId}>
                       {m.name}

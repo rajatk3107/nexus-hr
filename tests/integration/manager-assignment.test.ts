@@ -74,6 +74,24 @@ describe('manager assignment', () => {
     expect(res.status).toBe(400);
   });
 
+  it('editing an employee whose manager became inactive still succeeds', async () => {
+    await patch('sneha.hr@apextech.in', seed.employees.kabir, {
+      managerUserId: seed.managerUserId,
+    });
+    await OrganizationMembership.updateOne(
+      { userId: seed.managerUserId, orgId: seed.apexOrgId },
+      { status: 'SUSPENDED' }
+    );
+    const res = await patch('sneha.hr@apextech.in', seed.employees.kabir, {
+      department: 'Support',
+      managerUserId: seed.managerUserId,
+    });
+    expect(res.status).toBe(200);
+    const doc = await EmployeeProfile.findById(seed.employees.kabir);
+    expect(doc?.department).toBe('Support');
+    expect(doc?.managerUserId?.toString()).toBe(seed.managerUserId);
+  });
+
   it('managers cannot assign', async () => {
     // Kabir is not his: out of scope is 404 (never 403), and nothing changes.
     const res = await patch('manager@apextech.in', seed.employees.kabir, {
