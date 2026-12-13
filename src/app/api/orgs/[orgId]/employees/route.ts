@@ -1,8 +1,13 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
-import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
-import { can } from '@/lib/permissions';
-import { assertAssignableManager } from '@/lib/services/manager.service';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { employeeScopeFilter } from '@/lib/auth/scope';
+import { can, PERMISSIONS } from '@/lib/permissions';
+import {
+  assertAssignableManager,
+  managerRefFor,
+  resolveManagerRefs,
+} from '@/lib/services/manager.service';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import {
   computeMonthlySalaryEstimate,
@@ -35,7 +40,10 @@ export async function GET(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, ALL_ADMIN_ROLES);
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.viewEmployees,
+    ]);
+    const { org } = access;
 
     const url = new URL(req.url);
     const search = (url.searchParams.get('search') || '').trim().toLowerCase();
@@ -66,7 +74,10 @@ export async function GET(
 
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
-    const empQuery: Record<string, unknown> = { orgId, isActive: true };
+    const empQuery: Record<string, unknown> = {
+      ...employeeScopeFilter(access),
+      isActive: true,
+    };
     if (dept !== 'all') {
       empQuery.department = dept;
     }
@@ -77,7 +88,7 @@ export async function GET(
       .lean();
 
     const empIds = employees.map((e) => e._id);
-    const [monthDays, todayDocs] = await Promise.all([
+    const [monthDays, todayDocs, managerRefs] = await Promise.all([
       AttendanceDay.find({
         orgId,
         employeeId: { $in: empIds },
@@ -90,6 +101,10 @@ export async function GET(
             employeeId: { $in: empIds },
             dateKey: todayKey,
           }).lean(),
+      resolveManagerRefs(
+        orgId,
+        employees.map((e) => e.managerUserId)
+      ),
     ]);
 
     const daysByEmp = new Map<string, typeof monthDays>();
@@ -163,6 +178,7 @@ export async function GET(
           monthlyOffDays: emp.monthlyOffDays ?? 4,
           monthlyTargetHours: emp.monthlyTargetHours,
           isActive: emp.isActive,
+          manager: managerRefFor(managerRefs, emp.managerUserId),
           salary: emp.salary,
           kyc: serializeKyc(emp.kyc, { reveal: false }),
           computedSalary: sal,

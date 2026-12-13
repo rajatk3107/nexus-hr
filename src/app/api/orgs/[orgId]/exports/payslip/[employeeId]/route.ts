@@ -1,20 +1,15 @@
-import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, HttpError } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
+import { assertEmployeeInScope } from '@/lib/auth/scope';
+import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { generatePayslipPdf } from '@/lib/exports/pdf';
 import { computeEmployeeMonthPay } from '@/lib/services/payroll.service';
-import { AttendanceDay, EmployeeProfile, type IEmployeeProfile, type OrgRole } from '@/models';
+import { AttendanceDay, type IEmployeeProfile } from '@/models';
 import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
-
-const PAYSLIP_ALLOWED_ROLES: OrgRole[] = [
-  'SUPER_ADMIN',
-  'PAYROLL_ADMIN',
-  'EMPLOYEE',
-];
 
 export async function GET(
   req: NextRequest,
@@ -24,24 +19,18 @@ export async function GET(
     const { orgId, employeeId: rawEmployeeId } = await ctx.params;
     const employeeId = rawEmployeeId.replace(/\.pdf$/i, '');
 
-    const { auth, membership, org } = await requireOrgMembership(
-      req,
-      orgId,
-      PAYSLIP_ALLOWED_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.downloadPayslip,
+    ]);
+    const { auth, membership, org } = access;
 
-    if (!mongoose.Types.ObjectId.isValid(employeeId)) {
-      throw new HttpError(400, 'Invalid employee ID', 'INVALID_ID');
-    }
-
-    const employee = await EmployeeProfile.findOne({
-      _id: employeeId,
-      orgId,
-    }).lean();
-
-    if (!employee) {
-      throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
-    }
+    // Managers only reach their own people (404 otherwise); other roles are
+    // org-wide, with EMPLOYEE further limited to self below.
+    const employee = (
+      await assertEmployeeInScope(access, employeeId, {
+        select: '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl',
+      })
+    ).toObject();
 
     // Strict RBAC check: EMPLOYEE may only download their own payslip
     if (membership.role === 'EMPLOYEE') {

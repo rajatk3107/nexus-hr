@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/api-response';
-import { EXPORT_ATTENDANCE_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { dayScopeFilter, employeeScopeFilter } from '@/lib/auth/scope';
+import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { generateAttendanceCsv } from '@/lib/exports/csv';
 import { flagPriorMissingPunchOuts } from '@/lib/services/attendance.service';
@@ -15,11 +17,10 @@ export async function GET(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(
-      req,
-      orgId,
-      EXPORT_ATTENDANCE_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.exportAttendance,
+    ]);
+    const { org } = access;
 
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
@@ -29,9 +30,11 @@ export async function GET(
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
     const [employees, days] = await Promise.all([
-      EmployeeProfile.find({ orgId, isActive: true }).sort({ code: 1 }).lean(),
+      EmployeeProfile.find({ ...employeeScopeFilter(access), isActive: true })
+        .sort({ code: 1 })
+        .lean(),
       AttendanceDay.find({
-        orgId,
+        ...(await dayScopeFilter(access)),
         dateKey: monthDateKeyRange(month),
       })
         .sort({ dateKey: -1, employeeId: 1 })

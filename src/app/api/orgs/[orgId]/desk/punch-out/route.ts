@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
-import { DESK_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { assertEmployeeInScope } from '@/lib/auth/scope';
+import { PERMISSIONS } from '@/lib/permissions';
 import {
   deriveLiveDayMetrics,
   performPunchOut,
@@ -15,11 +17,10 @@ export async function POST(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { auth, user, org } = await requireOrgMembership(
-      req,
-      orgId,
-      DESK_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.punchOthers,
+    ]);
+    const { auth, user, org } = access;
 
     const body = await req.json();
 
@@ -37,6 +38,12 @@ export async function POST(
     }
 
     const parsed = deskPunchOutSchema.parse(body);
+
+    // Out-of-scope (or inactive) employees are 404 before anything is recorded.
+    await assertEmployeeInScope(access, parsed.employeeId, {
+      activeOnly: true,
+      select: '_id',
+    });
 
     const { day, employee, dateKey } = await performPunchOut({
       org,

@@ -47,7 +47,7 @@ export async function dayScopeFilter(ctx: OrgAuthContext): Promise<{
 export async function assertEmployeeInScope(
   ctx: OrgAuthContext,
   employeeId: string,
-  opts?: { activeOnly?: boolean }
+  opts?: { activeOnly?: boolean; select?: string }
 ): Promise<IEmployeeProfile> {
   if (!mongoose.Types.ObjectId.isValid(employeeId)) {
     throw new HttpError(400, 'Invalid employee ID', 'INVALID_EMPLOYEE_ID');
@@ -58,7 +58,9 @@ export async function assertEmployeeInScope(
     _id: employeeId,
   };
   if (opts?.activeOnly) query.isActive = true;
-  const employee = await EmployeeProfile.findOne(query);
+  const find = EmployeeProfile.findOne(query);
+  if (opts?.select) find.select(opts.select);
+  const employee = await find;
   if (!employee) throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
   return employee;
 }

@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, ok } from '@/lib/api-response';
-import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { dayScopeFilter, employeeScopeFilter } from '@/lib/auth/scope';
+import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { computeSalary } from '@/lib/domain/salary';
 import {
@@ -17,20 +19,27 @@ export async function GET(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, ALL_ADMIN_ROLES);
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.viewEmployees,
+    ]);
+    const { org } = access;
 
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
 
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
+    // Every list and total below is computed over the caller's scoped set.
+    const dayScope = await dayScopeFilter(access);
     const [employees, todayDocs, missingDocs, recentDays] = await Promise.all([
-      EmployeeProfile.find({ orgId, isActive: true }).sort({ code: 1 }).lean(),
-      AttendanceDay.find({ orgId, dateKey: todayKey }).lean(),
-      AttendanceDay.find({ orgId, missingPunchFlag: true })
+      EmployeeProfile.find({ ...employeeScopeFilter(access), isActive: true })
+        .sort({ code: 1 })
+        .lean(),
+      AttendanceDay.find({ ...dayScope, dateKey: todayKey }).lean(),
+      AttendanceDay.find({ ...dayScope, missingPunchFlag: true })
         .sort({ dateKey: -1 })
         .lean(),
-      AttendanceDay.find({ orgId, dateKey: { $lte: todayKey } })
+      AttendanceDay.find({ ...dayScope, dateKey: { $lte: todayKey } })
         .sort({ dateKey: -1 })
         .limit(200)
         .lean(),

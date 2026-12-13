@@ -1,9 +1,14 @@
 import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
-import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
-import { can } from '@/lib/permissions';
-import { assertAssignableManager } from '@/lib/services/manager.service';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { assertEmployeeInScope } from '@/lib/auth/scope';
+import { can, PERMISSIONS } from '@/lib/permissions';
+import {
+  assertAssignableManager,
+  managerRefFor,
+  resolveManagerRefs,
+} from '@/lib/services/manager.service';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { computeSalary } from '@/lib/domain/salary';
 import {
@@ -13,7 +18,7 @@ import {
 import { buildStoredKyc, canRevealKyc, serializeKyc } from '@/lib/kyc';
 import { getInitials } from '@/lib/utils';
 import { updateEmployeeSchema } from '@/lib/validators';
-import { AttendanceDay, EmployeeProfile } from '@/models';
+import { AttendanceDay } from '@/models';
 import { monthDateKeyRange, parseMonthParam } from '@/lib/validators/month';
 
 export const runtime = 'nodejs';
@@ -24,25 +29,16 @@ export async function GET(
 ) {
   try {
     const { orgId, employeeId } = await ctx.params;
-    const { org, membership } = await requireOrgMembership(
-      req,
-      orgId,
-      ALL_ADMIN_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.viewEmployees,
+    ]);
+    const { org, membership } = access;
 
-    if (!mongoose.Types.ObjectId.isValid(employeeId)) {
-      throw new HttpError(400, 'Invalid employee ID', 'INVALID_ID');
-    }
-
-    const employee = await EmployeeProfile.findOne({
-      _id: employeeId,
-      orgId,
-    })
-      .select('-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl')
-      .lean();
-    if (!employee) {
-      throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
-    }
+    // Read-only: document bytes are never needed here.
+    const employee = await assertEmployeeInScope(access, employeeId, {
+      select: '-kyc.aadhaarCard.dataUrl -kyc.panCard.dataUrl',
+    });
+    const managerRefs = await resolveManagerRefs(orgId, [employee.managerUserId]);
 
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
@@ -116,6 +112,7 @@ export async function GET(
         monthlyOffDays: employee.monthlyOffDays ?? 4,
         monthlyTargetHours: employee.monthlyTargetHours,
         isActive: employee.isActive,
+        manager: managerRefFor(managerRefs, employee.managerUserId),
         salary: employee.salary,
         kyc: serializeKyc(employee.kyc, {
           reveal: canRevealKyc(membership.role),
@@ -145,28 +142,19 @@ export async function PATCH(
 ) {
   try {
     const { orgId, employeeId } = await ctx.params;
-    const { membership } = await requireOrgMembership(
-      req,
-      orgId,
-      ALL_ADMIN_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.viewEmployees,
+    ]);
+    const { membership } = access;
 
-    if (!mongoose.Types.ObjectId.isValid(employeeId)) {
-      throw new HttpError(400, 'Invalid employee ID', 'INVALID_ID');
-    }
+    // Scope first: an out-of-scope employee is 404 before any body handling.
+    const employee = await assertEmployeeInScope(access, employeeId);
 
     const body = await req.json();
     const parsed = updateEmployeeSchema.parse(body);
 
-    const employee = await EmployeeProfile.findOne({ _id: employeeId, orgId });
-    if (!employee) {
-      throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
-    }
-
-    const canEditProfile =
-      membership.role === 'SUPER_ADMIN' || membership.role === 'HR_ADMIN';
-    const canEditSalary =
-      membership.role === 'SUPER_ADMIN' || membership.role === 'PAYROLL_ADMIN';
+    const canEditProfile = can(membership.role, 'editProfile');
+    const canEditSalary = can(membership.role, 'editSalary');
 
     if (canEditProfile) {
       if (parsed.name !== undefined) {
@@ -209,7 +197,7 @@ export async function PATCH(
       if (!canEditSalary) {
         throw new HttpError(
           403,
-          'Only Super Admin or Payroll Admin can update salary structures',
+          'Only Super Admin, Payroll Admin or the employee’s manager can update salary structures',
           'FORBIDDEN_ROLE'
         );
       }

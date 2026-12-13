@@ -50,3 +50,53 @@ export async function assertAssignableManager(
   });
   if (!membership) throw invalid();
 }
+
+export interface ManagerRef {
+  userId: string;
+  name: string;
+  /** Still holds an ACTIVE MANAGER membership in this org. */
+  active: boolean;
+}
+
+/**
+ * Batch-resolve manager references for employee rows (two queries total,
+ * regardless of row count). Unknown users are omitted from the map.
+ */
+export async function resolveManagerRefs(
+  orgId: string,
+  managerUserIds: Array<mongoose.Types.ObjectId | string | null | undefined>
+): Promise<Map<string, ManagerRef>> {
+  const ids = [
+    ...new Set(
+      managerUserIds.filter((id): id is mongoose.Types.ObjectId | string => !!id).map(String)
+    ),
+  ];
+  const refs = new Map<string, ManagerRef>();
+  if (ids.length === 0) return refs;
+
+  await connectDB();
+  const [users, activeMemberships] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('name').lean(),
+    OrganizationMembership.find({
+      orgId,
+      userId: { $in: ids },
+      role: 'MANAGER',
+      status: 'ACTIVE',
+    })
+      .select('userId')
+      .lean(),
+  ]);
+  const activeIds = new Set(activeMemberships.map((m) => m.userId.toString()));
+  for (const u of users) {
+    const userId = u._id.toString();
+    refs.set(userId, { userId, name: u.name, active: activeIds.has(userId) });
+  }
+  return refs;
+}
+
+export function managerRefFor(
+  refs: Map<string, ManagerRef>,
+  managerUserId: mongoose.Types.ObjectId | string | null | undefined
+): ManagerRef | null {
+  return managerUserId ? refs.get(managerUserId.toString()) ?? null : null;
+}

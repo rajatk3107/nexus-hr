@@ -1,14 +1,15 @@
-import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, HttpError } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
+import { assertEmployeeInScope } from '@/lib/auth/scope';
 import { KYC_REVEAL_ROLES, readKycDocument } from '@/lib/kyc';
-import { EmployeeProfile, type OrgRole } from '@/models';
+import type { OrgRole } from '@/models';
 
 export const runtime = 'nodejs';
 
 // Identity documents: profile editors, plus the employee themself.
-// Payroll Admin does not need Aadhaar/PAN scans and is excluded.
+// Payroll Admin and Manager do not need Aadhaar/PAN scans and are excluded
+// (403). The lookup is still scope-checked for defence in depth.
 const KYC_DOWNLOAD_ROLES: OrgRole[] = [...KYC_REVEAL_ROLES, 'EMPLOYEE'];
 
 export async function GET(
@@ -24,26 +25,12 @@ export async function GET(
       throw new HttpError(400, 'Invalid document type', 'INVALID_DOC_TYPE');
     }
 
-    const { auth, membership } = await requireOrgMembership(
-      req,
-      orgId,
-      KYC_DOWNLOAD_ROLES
-    );
+    const access = await requireOrgMembership(req, orgId, KYC_DOWNLOAD_ROLES);
+    const { auth, membership } = access;
 
-    if (!mongoose.Types.ObjectId.isValid(employeeId)) {
-      throw new HttpError(400, 'Invalid employee ID', 'INVALID_ID');
-    }
-
-    const employee = await EmployeeProfile.findOne({
-      _id: employeeId,
-      orgId,
-    })
-      .select('userId kyc')
-      .lean();
-
-    if (!employee) {
-      throw new HttpError(404, 'Employee not found', 'NOT_FOUND');
-    }
+    const employee = (
+      await assertEmployeeInScope(access, employeeId, { select: 'userId kyc' })
+    ).toObject();
 
     if (membership.role === 'EMPLOYEE') {
       if (!employee.userId || employee.userId.toString() !== auth.userId) {

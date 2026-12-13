@@ -75,10 +75,11 @@ describe('manager assignment', () => {
   });
 
   it('managers cannot assign', async () => {
+    // Kabir is not his: out of scope is 404 (never 403), and nothing changes.
     const res = await patch('manager@apextech.in', seed.employees.kabir, {
       managerUserId: seed.managerUserId,
     });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
     const doc = await EmployeeProfile.findById(seed.employees.kabir);
     expect(doc?.managerUserId ?? null).toBeNull();
   });

@@ -14,23 +14,8 @@ import {
 import { ACCESS_COOKIE_NAME } from './cookies';
 import { verifyAccessToken } from './jwt';
 
-export const ALL_ADMIN_ROLES: OrgRole[] = [
-  'SUPER_ADMIN',
-  'HR_ADMIN',
-  'PAYROLL_ADMIN',
-];
-
-export const ATTENDANCE_ADMIN_ROLES: OrgRole[] = ['SUPER_ADMIN', 'HR_ADMIN'];
-
-export const PAYROLL_ROLES: OrgRole[] = ['SUPER_ADMIN', 'PAYROLL_ADMIN'];
-
-export const EXPORT_ATTENDANCE_ROLES: OrgRole[] = [
-  'SUPER_ADMIN',
-  'HR_ADMIN',
-  'PAYROLL_ADMIN',
-];
-
-export const DESK_ROLES: OrgRole[] = ['PUNCH_OPERATOR', 'SUPER_ADMIN'];
+// Role lists live in src/lib/permissions.ts (PERMISSIONS); pass
+// `[...PERMISSIONS.<key>]` as allowedRoles.
 
 export interface AuthenticatedContext {
   userId: string;

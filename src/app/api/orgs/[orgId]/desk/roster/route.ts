@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, ok } from '@/lib/api-response';
-import { DESK_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { requireOrgMembership } from '@/lib/auth/rbac';
+import { dayScopeFilter, employeeScopeFilter } from '@/lib/auth/scope';
+import { PERMISSIONS } from '@/lib/permissions';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import {
   deriveLiveDayMetrics,
@@ -16,23 +18,29 @@ export async function GET(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, DESK_ROLES);
+    const access = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.punchOthers,
+    ]);
+    const { org } = access;
 
     const now = new Date();
     const todayKey = getDateKeyInTimezone(org.timezone, now);
 
     await flagPriorMissingPunchOuts(orgId, todayKey);
 
+    // Scoped roles see only their own people, in the roster and the feed.
+    const dayScope = await dayScopeFilter(access);
+
     // STRICT PROJECTION: NEVER return salary, taxRegime, email, userId, or historical logs
     const [employees, todayDocs, auditLogs] = await Promise.all([
-      EmployeeProfile.find({ orgId, isActive: true })
+      EmployeeProfile.find({ ...employeeScopeFilter(access), isActive: true })
         .select('_id code name department avatarInitials avatarColor')
         .sort({ code: 1 })
         .lean(),
-      AttendanceDay.find({ orgId, dateKey: todayKey })
+      AttendanceDay.find({ ...dayScope, dateKey: todayKey })
         .select('employeeId dayStatus sessions')
         .lean(),
-      DeskAuditLog.find({ orgId, dateKey: todayKey })
+      DeskAuditLog.find({ ...dayScope, dateKey: todayKey })
         .sort({ timestamp: -1 })
         .limit(50)
         .lean(),
