@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download, X } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Download, LogIn, LogOut, X } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
 import { formatHM, formatHMS, formatTimeInTimezone, getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { formatMoney, type SalaryResult } from '@/lib/domain/salary';
@@ -17,6 +17,10 @@ import { canRevealKyc } from '@/lib/kyc-roles';
 import { can } from '@/lib/permissions';
 import { useToast } from '@/components/Providers';
 import { EmployeeRevenueSection } from '@/components/revenue/EmployeeRevenueSection';
+import {
+  PunchOutReasonModal,
+  type BreakReasonOption,
+} from '@/components/modals/PunchOutReasonModal';
 import type { OrgSummary } from '@/hooks/useAuth';
 import type { OrgRole } from '@/models/OrganizationMembership';
 import type { EditableEmployee } from '@/components/modals/EmployeeSalaryModal';
@@ -87,6 +91,8 @@ export function EmployeeOverviewDrawer({
   onResolveMissing: (target: MissingPunchTarget) => void;
 }) {
   const { showToast } = useToast();
+  const qc = useQueryClient();
+  const [reasonOpen, setReasonOpen] = React.useState(false);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['org', org.id, 'employee', employeeId],
@@ -98,12 +104,40 @@ export function EmployeeOverviewDrawer({
     refetchInterval: 12000,
   });
 
+  const punchMutation = useMutation({
+    mutationFn: (
+      args: { kind: 'in' } | { kind: 'out'; reason: BreakReasonOption }
+    ) =>
+      apiFetch(
+        `/api/orgs/${org.id}/desk/${args.kind === 'in' ? 'punch-in' : 'punch-out'}`,
+        {
+          method: 'POST',
+          body: JSON.stringify(
+            args.kind === 'in'
+              ? { employeeId }
+              : { employeeId, breakReason: args.reason }
+          ),
+        }
+      ),
+    onSuccess: (_d, args) => {
+      showToast(args.kind === 'in' ? 'Punched in' : 'Punched out');
+    },
+    onError: (err) => {
+      showToast(err instanceof Error ? err.message : 'Punch failed', 'error');
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['org', org.id, 'employee', employeeId] });
+      qc.invalidateQueries({ queryKey: ['org', org.id] });
+    },
+  });
+
   const isWorking = data?.live.status === 'working';
   const isBreak = data?.live.status === 'break';
   const nowMs = useLiveTicker(Boolean(employeeId && (isWorking || isBreak)));
 
   if (!employeeId) return null;
 
+  const canPunch = can(userRole, 'punchOthers');
   const canEdit = can(userRole, 'editProfile') || can(userRole, 'editSalary');
   const canDownloadPayslip = can(userRole, 'downloadPayslip');
   const canCorrectAttendance = can(userRole, 'correctAttendance');
@@ -141,6 +175,7 @@ export function EmployeeOverviewDrawer({
   }
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
@@ -233,15 +268,37 @@ export function EmployeeOverviewDrawer({
                     </span>
                   </div>
                 </div>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => onEditSalary(data.employee)}
-                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0"
-                  >
-                    {can(userRole, 'editSalary') ? 'Edit Salary' : 'Edit Profile'}
-                  </button>
-                )}
+                <div className="flex flex-col gap-2 shrink-0">
+                  {canPunch &&
+                    (isWorking ? (
+                      <button
+                        type="button"
+                        disabled={punchMutation.isPending}
+                        onClick={() => setReasonOpen(true)}
+                        className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <LogOut aria-hidden="true" className="w-3.5 h-3.5" /> Punch out
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={punchMutation.isPending}
+                        onClick={() => punchMutation.mutate({ kind: 'in' })}
+                        className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <LogIn aria-hidden="true" className="w-3.5 h-3.5" /> Punch in
+                      </button>
+                    ))}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onEditSalary(data.employee)}
+                      className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                    >
+                      {can(userRole, 'editSalary') ? 'Edit Salary' : 'Edit Profile'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Monthly Attendance Overview Metrics */}
@@ -568,5 +625,16 @@ export function EmployeeOverviewDrawer({
           </>
         )}
     </Modal>
+      <PunchOutReasonModal
+        open={reasonOpen}
+        employeeName={data?.employee.name}
+        loading={punchMutation.isPending}
+        onClose={() => setReasonOpen(false)}
+        onSelect={(reason) => {
+          setReasonOpen(false);
+          punchMutation.mutate({ kind: 'out', reason });
+        }}
+      />
+    </>
   );
 }

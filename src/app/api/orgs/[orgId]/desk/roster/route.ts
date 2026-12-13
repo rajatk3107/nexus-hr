@@ -64,6 +64,12 @@ export async function GET(
         todayPunchCount: live.todayPunchCount,
         activeSessionStart: live.activeSessionStart,
         lastBreakReason: live.lastBreakReason,
+        // Times and reason only: no operator names or recorder ids.
+        todaySessions: (todayDoc?.sessions ?? []).map((s) => ({
+          inAt: new Date(s.inAt).toISOString(),
+          outAt: s.outAt ? new Date(s.outAt).toISOString() : null,
+          breakReason: s.breakReason ?? null,
+        })),
       };
     });
 

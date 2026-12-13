@@ -11,23 +11,11 @@ import { useToast } from '@/components/Providers';
 import { StatusBadge } from '@/components/ui/BadgesAndModal';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { ShimmerBlock } from '@/components/ui/Skeleton';
+import { DeskPunchPanel, type DeskRosterItem } from '@/components/drawers/DeskPunchPanel';
 import {
   PunchOutReasonModal,
   type BreakReasonOption,
 } from '@/components/modals/PunchOutReasonModal';
-
-interface DeskRosterItem {
-  id: string;
-  code: string;
-  name: string;
-  department: string;
-  avatarInitials: string;
-  avatarColor: string;
-  status: 'working' | 'break' | 'out';
-  todayPunchCount: number;
-  activeSessionStart: string | null;
-  lastBreakReason: string | null;
-}
 
 interface DeskRosterResponse {
   todayKey: string;
@@ -59,6 +47,9 @@ export default function PunchDeskPage() {
     'all' | 'working' | 'break' | 'out'
   >('all');
   const [punchOutEmp, setPunchOutEmp] = useState<DeskRosterItem | null>(null);
+  const [panelEmpId, setPanelEmpId] = useState<string | null>(null);
+  const placement = org.punchButtonPlacement ?? 'BESIDE_NAME';
+  const inside = placement === 'INSIDE_EMPLOYEE';
 
   const queryKey = ['org', org.id, 'desk', 'roster'];
 
@@ -94,6 +85,10 @@ export default function PunchDeskPage() {
                   todayPunchCount: r.todayPunchCount + 1,
                   activeSessionStart: nowIso,
                   lastBreakReason: null,
+                  todaySessions: [
+                    ...r.todaySessions,
+                    { inAt: nowIso, outAt: null, breakReason: null },
+                  ],
                 }
               : r
           ),
@@ -346,9 +341,19 @@ export default function PunchDeskPage() {
                       {emp.avatarInitials}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-slate-900 truncate">
-                        {emp.name}
-                      </div>
+                      {inside ? (
+                        <button
+                          type="button"
+                          onClick={() => setPanelEmpId(emp.id)}
+                          className="block max-w-full text-left text-sm font-bold text-slate-900 truncate hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                        >
+                          {emp.name}
+                        </button>
+                      ) : (
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {emp.name}
+                        </div>
+                      )}
                       <div className="text-[11px] text-slate-500 truncate">
                         {emp.code} · {emp.department} · {emp.todayPunchCount}{' '}
                         punch{emp.todayPunchCount === 1 ? '' : 'es'} today
@@ -367,6 +372,7 @@ export default function PunchDeskPage() {
                     </div>
                   </div>
 
+                  {!inside && (
                   <div className="shrink-0">
                     {emp.status === 'working' ? (
                       <button
@@ -392,6 +398,7 @@ export default function PunchDeskPage() {
                       </button>
                     )}
                   </div>
+                  )}
                 </div>
               );
             })
@@ -444,6 +451,23 @@ export default function PunchDeskPage() {
           )}
         </div>
       </div>
+
+      <DeskPunchPanel
+        employee={
+          (data?.roster || []).find((r) => r.id === panelEmpId) ?? null
+        }
+        timezone={org.timezone}
+        pending={punchInMutation.isPending || punchOutMutation.isPending}
+        onClose={() => setPanelEmpId(null)}
+        onPunchIn={(emp) => {
+          setPanelEmpId(null);
+          punchInMutation.mutate(emp);
+        }}
+        onPunchOut={(emp) => {
+          setPanelEmpId(null);
+          setPunchOutEmp(emp);
+        }}
+      />
 
       <PunchOutReasonModal
         open={Boolean(punchOutEmp)}

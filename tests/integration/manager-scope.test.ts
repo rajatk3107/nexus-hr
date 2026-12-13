@@ -20,6 +20,8 @@ import { GET as attendanceGET } from '@/app/api/orgs/[orgId]/attendance/route';
 import { PATCH as correctPATCH } from '@/app/api/orgs/[orgId]/attendance/[dayId]/correct/route';
 import { GET as exportCsvGET } from '@/app/api/orgs/[orgId]/exports/attendance.csv/route';
 import { GET as payslipGET } from '@/app/api/orgs/[orgId]/exports/payslip/[employeeId]/route';
+import { PATCH as policyPATCH } from '@/app/api/orgs/[orgId]/policy/route';
+import { GET as meGET } from '@/app/api/auth/me/route';
 import { GET as deskRosterGET } from '@/app/api/orgs/[orgId]/desk/roster/route';
 import { POST as deskPunchInPOST } from '@/app/api/orgs/[orgId]/desk/punch-in/route';
 import { POST as deskPunchOutPOST } from '@/app/api/orgs/[orgId]/desk/punch-out/route';
@@ -562,5 +564,72 @@ describe('scope helpers (direct)', () => {
     expect(f.employeeId!.$in.map((id) => id.toString()).sort()).toEqual(
       [seed.employees.aarav, seed.employees.priya].sort()
     );
+  });
+});
+
+describe('punch button placement setting', () => {
+  const ROHAN = 'rohan@apextech.in';
+
+  async function patchPolicy(cookies: string, body: unknown) {
+    return policyPATCH(
+      authedRequest(orgUrl('/policy'), cookies, { method: 'PATCH', body }),
+      orgParams({ orgId: seed.apexOrgId })
+    );
+  }
+
+  it('SUPER_ADMIN saves INSIDE_EMPLOYEE; auth/me reports it; default is BESIDE_NAME', async () => {
+    const cookies = await loginAndGetCookies(ROHAN);
+    const before = await meGET(
+      authedRequest('http://localhost:3000/api/auth/me', cookies)
+    );
+    const beforeJson = await before.json();
+    const apex = (m: { orgId: string }) => m.orgId === seed.apexOrgId;
+    expect(
+      beforeJson.data.memberships.find(apex).organization.punchButtonPlacement
+    ).toBe('BESIDE_NAME');
+
+    const res = await patchPolicy(cookies, { punchButtonPlacement: 'INSIDE_EMPLOYEE' });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.organization.punchButtonPlacement).toBe('INSIDE_EMPLOYEE');
+    const stored = await Organization.findById(seed.apexOrgId);
+    expect(stored!.punchButtonPlacement).toBe('INSIDE_EMPLOYEE');
+
+    const after = await (
+      await meGET(authedRequest('http://localhost:3000/api/auth/me', cookies))
+    ).json();
+    expect(after.data.memberships.find(apex).organization.punchButtonPlacement).toBe(
+      'INSIDE_EMPLOYEE'
+    );
+  });
+
+  it('rejects an unknown value and HR gets 403', async () => {
+    const rohan = await loginAndGetCookies(ROHAN);
+    expect((await patchPolicy(rohan, { punchButtonPlacement: 'NOWHERE' })).status).toBe(400);
+    const hr = await loginAndGetCookies(HR);
+    const res = await patchPolicy(hr, { punchButtonPlacement: 'INSIDE_EMPLOYEE' });
+    expect(res.status).toBe(403);
+    const stored = await Organization.findById(seed.apexOrgId);
+    expect(stored!.punchButtonPlacement ?? 'BESIDE_NAME').toBe('BESIDE_NAME');
+  });
+
+  it('roster rows carry todaySessions with only inAt/outAt/breakReason', async () => {
+    const cookies = await loginAndGetCookies(HR);
+    const res = await deskRosterGET(
+      authedRequest(orgUrl('/desk/roster'), cookies),
+      orgParams({ orgId: seed.apexOrgId })
+    );
+    const roster = (await res.json()).data.roster as Array<{
+      id: string;
+      todaySessions: Array<Record<string, unknown>>;
+    }>;
+    const withSessions = roster.filter((r) => r.todaySessions.length > 0);
+    expect(withSessions.length).toBeGreaterThan(0);
+    for (const r of withSessions) {
+      expect(Object.keys(r.todaySessions[0]).sort()).toEqual([
+        'breakReason',
+        'inAt',
+        'outAt',
+      ]);
+    }
   });
 });

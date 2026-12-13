@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { NumberInput } from '@/components/ui/NumberInput';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import type { OrgRole } from '@/models/OrganizationMembership';
+import { can } from '@/lib/permissions';
 import { strongPasswordSchema } from '@/lib/validators/auth';
 
 interface MemberItem {
@@ -23,13 +24,16 @@ interface MemberItem {
 }
 
 export default function OrgsPage() {
-  const { org, memberships, switchOrg, openCreateOrgModal } = useOrg();
+  const { org, membership, memberships, switchOrg, openCreateOrgModal } =
+    useOrg();
   const { showToast } = useToast();
   const qc = useQueryClient();
 
   const [dailyTarget, setDailyTarget] = useState(org.dailyTargetHours);
   const [monthlyTarget, setMonthlyTarget] = useState(org.monthlyTargetHours);
   const [savingPolicy, setSavingPolicy] = useState(false);
+  const [savingPlacement, setSavingPlacement] = useState(false);
+  const placement = org.punchButtonPlacement ?? 'BESIDE_NAME';
 
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [memberName, setMemberName] = useState('');
@@ -78,6 +82,32 @@ export default function OrgsPage() {
       );
     } finally {
       setSavingPolicy(false);
+    }
+  }
+
+  async function handlePlacementChange(
+    next: 'BESIDE_NAME' | 'INSIDE_EMPLOYEE'
+  ) {
+    if (next === placement) return;
+    setSavingPlacement(true);
+    try {
+      await apiFetch(`/api/orgs/${org.id}/policy`, {
+        method: 'PATCH',
+        body: JSON.stringify({ punchButtonPlacement: next }),
+      });
+      await qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+      showToast(
+        next === 'BESIDE_NAME'
+          ? 'Punch buttons now sit beside each name'
+          : 'Punch buttons now appear only inside the employee'
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to update setting',
+        'error'
+      );
+    } finally {
+      setSavingPlacement(false);
     }
   }
 
@@ -352,6 +382,39 @@ export default function OrgsPage() {
             {savingPolicy ? 'Saving…' : 'Update Policy Targets'}
           </button>
         </form>
+
+        {can(membership.role, 'managePolicy') && (
+          <fieldset
+            disabled={savingPlacement}
+            className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 h-fit"
+          >
+            <legend className="sr-only">Punch buttons</legend>
+            <h3 className="text-sm font-bold text-slate-900">Punch buttons</h3>
+            <p className="text-[11px] text-slate-500">
+              Where the Punch in / Punch out buttons appear on the Punch Desk.
+            </p>
+            {(
+              [
+                { value: 'BESIDE_NAME', label: 'Beside each name' },
+                { value: 'INSIDE_EMPLOYEE', label: 'Only inside the employee' },
+              ] as const
+            ).map((opt) => (
+              <label
+                key={opt.value}
+                className="flex items-center gap-2 text-xs font-medium text-slate-700"
+              >
+                <input
+                  type="radio"
+                  name="punchButtonPlacement"
+                  value={opt.value}
+                  checked={placement === opt.value}
+                  onChange={() => handlePlacementChange(opt.value)}
+                />
+                {opt.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
       </div>
 
       {/* Add Member Modal */}

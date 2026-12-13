@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
           dailyTargetHours: number;
           monthlyTargetHours: number;
           workingDaysPerMonth: number;
+          punchButtonPlacement?: 'BESIDE_NAME' | 'INSIDE_EMPLOYEE';
         };
         return {
           id: org._id.toString(),
@@ -60,6 +61,7 @@ export async function GET(req: NextRequest) {
           dailyTargetHours: org.dailyTargetHours,
           monthlyTargetHours: org.monthlyTargetHours,
           workingDaysPerMonth: org.workingDaysPerMonth,
+          punchButtonPlacement: org.punchButtonPlacement ?? 'BESIDE_NAME',
           role: m.role,
           isPrimaryAdmin: m.isPrimaryAdmin,
         };
@@ -153,6 +155,7 @@ export async function POST(req: NextRequest) {
           dailyTargetHours: org.dailyTargetHours,
           monthlyTargetHours: org.monthlyTargetHours,
           workingDaysPerMonth: org.workingDaysPerMonth,
+          punchButtonPlacement: org.punchButtonPlacement ?? 'BESIDE_NAME',
         },
         membership: {
           id: membership._id.toString(),

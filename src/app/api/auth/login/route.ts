@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
           workingDaysPerMonth: number;
           includeOvertime?: boolean;
           overtimeMultiplier?: number;
+          punchButtonPlacement?: 'BESIDE_NAME' | 'INSIDE_EMPLOYEE';
         };
         return {
           id: m._id.toString(),
@@ -95,6 +96,7 @@ export async function POST(req: NextRequest) {
             workingDaysPerMonth: org.workingDaysPerMonth,
             includeOvertime: org.includeOvertime ?? false,
             overtimeMultiplier: org.overtimeMultiplier ?? 1,
+            punchButtonPlacement: org.punchButtonPlacement ?? 'BESIDE_NAME',
           },
         };
       });

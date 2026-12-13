@@ -17,6 +17,7 @@ export interface OrgSummary {
   workingDaysPerMonth: number;
   includeOvertime?: boolean;
   overtimeMultiplier?: number;
+  punchButtonPlacement?: 'BESIDE_NAME' | 'INSIDE_EMPLOYEE';
 }
 
 export interface AuthMembership {

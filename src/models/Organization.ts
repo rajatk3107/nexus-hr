@@ -15,6 +15,7 @@ export interface IOrganization extends Document {
   workingDaysPerMonth: number;
   includeOvertime: boolean;
   overtimeMultiplier: number;
+  punchButtonPlacement: 'BESIDE_NAME' | 'INSIDE_EMPLOYEE';
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -45,6 +46,11 @@ const OrganizationSchema = new Schema<IOrganization>(
     workingDaysPerMonth: { type: Number, required: true, default: 22 },
     includeOvertime: { type: Boolean, default: false },
     overtimeMultiplier: { type: Number, default: 1 },
+    punchButtonPlacement: {
+      type: String,
+      enum: ['BESIDE_NAME', 'INSIDE_EMPLOYEE'],
+      default: 'BESIDE_NAME',
+    },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',

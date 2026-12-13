@@ -24,6 +24,7 @@ export const updateOrgPolicySchema = z.object({
   workingDaysPerMonth: z.number().min(1).max(31).optional(),
   includeOvertime: z.boolean().optional(),
   overtimeMultiplier: z.number().min(0.5).max(10).optional(),
+  punchButtonPlacement: z.enum(['BESIDE_NAME', 'INSIDE_EMPLOYEE']).optional(),
 });
 
 export const addMemberSchema = z.object({

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
+import { PERMISSIONS } from '@/lib/permissions';
 import { updateOrgPolicySchema } from '@/lib/validators';
 import { EmployeeProfile } from '@/models';
 
@@ -12,7 +13,9 @@ export async function PATCH(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, ['SUPER_ADMIN']);
+    const { org } = await requireOrgMembership(req, orgId, [
+      ...PERMISSIONS.managePolicy,
+    ]);
 
     const body = await req.json();
     const parsed = updateOrgPolicySchema.parse(body);
@@ -31,6 +34,10 @@ export async function PATCH(
     }
     if (parsed.overtimeMultiplier !== undefined) {
       org.overtimeMultiplier = parsed.overtimeMultiplier;
+    }
+
+    if (parsed.punchButtonPlacement !== undefined) {
+      org.punchButtonPlacement = parsed.punchButtonPlacement;
     }
 
     await org.save();
@@ -62,6 +69,7 @@ export async function PATCH(
         workingDaysPerMonth: org.workingDaysPerMonth,
         includeOvertime: org.includeOvertime ?? false,
         overtimeMultiplier: org.overtimeMultiplier ?? 1,
+        punchButtonPlacement: org.punchButtonPlacement ?? 'BESIDE_NAME',
       },
     });
   } catch (error) {
