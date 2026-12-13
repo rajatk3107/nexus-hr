@@ -350,11 +350,31 @@ describe('manager scope: by-ID routes for someone else’s employee', () => {
     expect(after!.salary.earnings[0].amount).toBe(before!.salary.earnings[0].amount);
   });
 
+  async function kabirToday() {
+    const org = await Organization.findById(seed.apexOrgId).lean();
+    return AttendanceDay.findOne({
+      employeeId: seed.employees.kabir,
+      dateKey: getDateKeyInTimezone(org!.timezone),
+    }).lean();
+  }
+
   it('desk punch-in on kabir records nothing', async () => {
+    // Start Kabir with no day today so an unguarded punch-in would create one.
+    await clearToday(seed.employees.kabir);
     const cookies = await loginAndGetCookies(MANAGER);
-    const before = await AttendanceDay.countDocuments({ employeeId: seed.employees.kabir });
-    await punchIn(cookies, seed.employees.kabir);
-    expect(await AttendanceDay.countDocuments({ employeeId: seed.employees.kabir })).toBe(before);
+    expect((await punchIn(cookies, seed.employees.kabir)).status).toBe(404);
+    expect(await kabirToday()).toBeNull();
+  });
+
+  it('desk punch-out on kabir leaves his open session open', async () => {
+    // Seed has Kabir punched in today; an unguarded punch-out would close it.
+    const before = await kabirToday();
+    expect(before!.sessions.some((s) => s.outAt === null)).toBe(true);
+    const cookies = await loginAndGetCookies(MANAGER);
+    expect((await punchOut(cookies, seed.employees.kabir)).status).toBe(404);
+    const after = await kabirToday();
+    expect(after!.sessions).toHaveLength(before!.sessions.length);
+    expect(after!.sessions.map((s) => s.outAt)).toEqual(before!.sessions.map((s) => s.outAt));
   });
 
   it('correction on Kabir’s flagged day: 404 for the manager, 200 for Payroll', async () => {
