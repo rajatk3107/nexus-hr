@@ -70,7 +70,7 @@ export function ManagersPanel({
         {managers.length === 0 && (
           <p className="text-xs text-slate-500 text-center py-4">
             No managers yet.
-            {canAddManager ? ' Add one with Add team member.' : ' Ask the Owner to add a manager.'}
+            {canAddManager ? ' Add one with Add team member.' : ' Ask a Super Admin to add a manager.'}
           </p>
         )}
 

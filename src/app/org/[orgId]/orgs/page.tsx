@@ -30,7 +30,7 @@ const ROLE_CHOICES: Array<{ role: OrgRole; label: string; short: string; hint: s
   { role: 'PUNCH_OPERATOR', label: 'Punch Desk', short: 'Punch Desk', hint: 'Punches anyone in or out. Sees no salary, revenue or history.' },
   { role: 'HR_ADMIN', label: 'Admin: HR', short: 'HR Admin', hint: 'Adds and edits employees, fixes attendance, assigns managers.' },
   { role: 'PAYROLL_ADMIN', label: 'Admin: Payroll', short: 'Payroll Admin', hint: 'Salaries, payslips, revenue and attendance.' },
-  { role: 'SUPER_ADMIN', label: 'Owner (full access)', short: 'Owner', hint: 'Everything, including settings and team members.' },
+  { role: 'SUPER_ADMIN', label: 'Super Admin (full access)', short: 'Super Admin', hint: 'Everything, including settings and team members. The Owner is whoever signed the organization up; that cannot be given to anyone else.' },
 ];
 
 export default function OrgsPage() {
@@ -338,7 +338,7 @@ export default function OrgsPage() {
             </div>
           ) : (membersData?.members || []).length === 0 ? (
             <p className="p-4 text-center text-xs text-slate-400">
-              No admins or Punch Desk accounts yet.
+              No team members yet.
             </p>
           ) : (
             <ul className="space-y-2">
@@ -348,8 +348,16 @@ export default function OrgsPage() {
                   className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">
-                      {m.name}
+                    <div className="font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                      <span className="truncate">{m.name}</span>
+                      {m.isPrimaryAdmin && (
+                        <span
+                          title="Signed this organization up. Cannot be removed or changed."
+                          className="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold"
+                        >
+                          Owner
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {m.email}

@@ -22,7 +22,12 @@ function setup() {
       const data = String(url).endsWith('/members')
         ? init?.method === 'POST'
           ? { createdNewAccount: true, member: {} }
-          : { members: [] }
+          : {
+              members: [
+                { id: 'm1', userId: 'u1', name: 'Rohan Mehta', email: 'rohan@x.in', role: 'SUPER_ADMIN', isPrimaryAdmin: true, status: 'ACTIVE' },
+                { id: 'm2', userId: 'u2', name: 'Kiran Rao', email: 'kiran@x.in', role: 'SUPER_ADMIN', isPrimaryAdmin: false, status: 'ACTIVE' },
+              ],
+            }
         : {};
       return new Response(JSON.stringify({ data, error: null }), {
         status: 200,
@@ -52,6 +57,14 @@ function setup() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Add team member', () => {
+  it('tags only the person who signed the org up as Owner, and they cannot be removed', async () => {
+    setup();
+    expect(await screen.findByText('Rohan Mehta')).toBeTruthy();
+    expect(screen.getAllByText('Owner')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Remove Rohan Mehta' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove Kiran Rao' })).toBeTruthy();
+  });
+
   it('has one add button and a role list covering every role', async () => {
     setup();
     expect(screen.queryByRole('button', { name: /\+ punch desk/i })).toBeNull();
@@ -64,7 +77,7 @@ describe('Add team member', () => {
       'Punch Desk',
       'Admin: HR',
       'Admin: Payroll',
-      'Owner (full access)',
+      'Super Admin (full access)',
     ]);
     expect(role.value).toBe('EMPLOYEE');
     expect(screen.getByLabelText('Employee code')).toBeTruthy();

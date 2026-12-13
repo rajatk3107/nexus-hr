@@ -89,7 +89,7 @@ describe('ManagersPanel', () => {
     expect(JSON.parse(init.body).employeeIds.sort()).toEqual(['e1', 'e3']);
   });
 
-  it('points the Owner to Add team member instead of a separate button', () => {
+  it('points a Super Admin to Add team member instead of a separate button', () => {
     renderPanel(true);
     expect(screen.queryByRole('button', { name: /add manager/i })).toBeNull();
     expect(screen.getByRole('link', { name: /add team member/i }).getAttribute('href')).toBe('/org/org1/orgs');
