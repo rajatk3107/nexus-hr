@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { can } from '@/lib/permissions';
+import { assertAssignableManager } from '@/lib/services/manager.service';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { computeSalary } from '@/lib/domain/salary';
 import {
@@ -196,6 +198,13 @@ export async function PATCH(
       }
     }
 
+    if (can(membership.role, 'assignManager') && parsed.managerUserId !== undefined) {
+      await assertAssignableManager(orgId, parsed.managerUserId);
+      employee.managerUserId = parsed.managerUserId
+        ? new mongoose.Types.ObjectId(parsed.managerUserId)
+        : null;
+    }
+
     if (parsed.salary !== undefined) {
       if (!canEditSalary) {
         throw new HttpError(
@@ -222,6 +231,7 @@ export async function PATCH(
         dailyTargetHours: employee.dailyTargetHours,
         monthlyOffDays: employee.monthlyOffDays ?? 4,
         monthlyTargetHours: employee.monthlyTargetHours,
+        managerUserId: employee.managerUserId ? employee.managerUserId.toString() : null,
         isActive: employee.isActive,
         salary: employee.salary,
         kyc: serializeKyc(employee.kyc, {

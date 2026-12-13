@@ -23,6 +23,7 @@ export interface SeedResult {
   veloceOrgId: string;
   employees: Record<string, string>;
   missingDayId: string;
+  managerUserId: string;
 }
 
 export async function seedDatabase(options?: {
@@ -57,6 +58,7 @@ export async function seedDatabase(options?: {
     meeraUser,
     liamUser,
     sofiaUser,
+    arjunUser,
   ] = await User.create([
     { name: "Rohan Mehta", email: "rohan@apextech.in", passwordHash },
     { name: "Sneha Nair", email: "sneha.hr@apextech.in", passwordHash },
@@ -68,6 +70,7 @@ export async function seedDatabase(options?: {
     { name: "Meera Iyer", email: "meera@apextech.in", passwordHash },
     { name: "Liam Carter", email: "liam@velocecloud.io", passwordHash },
     { name: "Sofia Reyes", email: "sofia@velocecloud.io", passwordHash },
+    { name: "Arjun Rao", email: "manager@apextech.in", passwordHash },
   ]);
 
   // 2. Create Organizations
@@ -157,6 +160,13 @@ export async function seedDatabase(options?: {
       isPrimaryAdmin: false,
       status: "ACTIVE",
     },
+    {
+      userId: arjunUser._id,
+      orgId: apexOrg._id,
+      role: "MANAGER",
+      isPrimaryAdmin: false,
+      status: "ACTIVE",
+    },
     // Veloce Cloud
     {
       userId: rohan._id,
@@ -187,6 +197,7 @@ export async function seedDatabase(options?: {
       {
         orgId: apexOrg._id,
         userId: aaravUser._id,
+        managerUserId: arjunUser._id,
         code: "APX-101",
         name: "Aarav Sharma",
         email: "aarav@apextech.in",
@@ -225,6 +236,7 @@ export async function seedDatabase(options?: {
       {
         orgId: apexOrg._id,
         userId: priyaUser._id,
+        managerUserId: arjunUser._id,
         code: "APX-102",
         name: "Priya Kulkarni",
         email: "priya@apextech.in",
@@ -755,6 +767,7 @@ export async function seedDatabase(options?: {
     console.log("  HR Admin (Apex Tech)    : sneha.hr@apextech.in");
     console.log("  Payroll Admin (Apex)    : vikram.pay@apextech.in");
     console.log("  Punch Desk (Apex Only)  : desk@apextech.in");
+    console.log("  Manager (Apex Tech)     : manager@apextech.in");
     console.log("  Employee (Apex Tech)    : aarav@apextech.in");
     console.log("  Employee (Missing Out)  : kabir@apextech.in");
     console.log("  Employee (Not In Yet)   : meera@apextech.in");
@@ -774,5 +787,6 @@ export async function seedDatabase(options?: {
       sofia: sofia._id.toString(),
     },
     missingDayId: missingDay._id.toString(),
+    managerUserId: arjunUser._id.toString(),
   };
 }

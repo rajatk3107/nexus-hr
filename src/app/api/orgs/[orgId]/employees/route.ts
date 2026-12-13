@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { handleApiError, HttpError, ok } from '@/lib/api-response';
 import { ALL_ADMIN_ROLES, requireOrgMembership } from '@/lib/auth/rbac';
+import { can } from '@/lib/permissions';
+import { assertAssignableManager } from '@/lib/services/manager.service';
 import { getDateKeyInTimezone } from '@/lib/domain/attendance';
 import {
   computeMonthlySalaryEstimate,
@@ -201,13 +203,18 @@ export async function POST(
 ) {
   try {
     const { orgId } = await ctx.params;
-    const { org } = await requireOrgMembership(req, orgId, [
+    const { org, membership } = await requireOrgMembership(req, orgId, [
       'SUPER_ADMIN',
       'HR_ADMIN',
     ]);
 
     const body = await req.json();
     const parsed = createEmployeeSchema.parse(body);
+
+    const managerUserId = can(membership.role, 'assignManager')
+      ? parsed.managerUserId ?? null
+      : null;
+    await assertAssignableManager(orgId, managerUserId);
 
     const existingCode = await EmployeeProfile.exists({
       orgId,
@@ -276,6 +283,7 @@ export async function POST(
     const emp = await EmployeeProfile.create({
       orgId,
       userId: existingUser?._id,
+      managerUserId,
       code: parsed.code.trim(),
       name: parsed.name.trim(),
       email: parsed.email,
@@ -305,6 +313,7 @@ export async function POST(
           dailyTargetHours: emp.dailyTargetHours,
           monthlyOffDays: emp.monthlyOffDays,
           monthlyTargetHours: emp.monthlyTargetHours,
+          managerUserId: emp.managerUserId ? emp.managerUserId.toString() : null,
           salary: emp.salary,
           kyc: serializeKyc(emp.kyc, { reveal: true }),
           computedSalary: computeSalary(emp.salary),

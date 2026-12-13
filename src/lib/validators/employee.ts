@@ -76,6 +76,7 @@ export const createEmployeeSchema = z.object({
   monthlyTargetHours: z.number().min(1).max(744).optional(),
   salary: salaryStructureSchema.optional(),
   kyc: employeeKycSchema.optional(),
+  managerUserId: z.string().nullable().optional(),
 });
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({

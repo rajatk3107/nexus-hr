@@ -37,6 +37,7 @@ export interface IEmployeeProfile extends Document {
   _id: mongoose.Types.ObjectId;
   orgId: mongoose.Types.ObjectId;
   userId?: mongoose.Types.ObjectId;
+  managerUserId?: mongoose.Types.ObjectId | null;
   code: string;
   name: string;
   email: string;
@@ -117,6 +118,11 @@ const EmployeeProfileSchema = new Schema<IEmployeeProfile>(
       ref: 'User',
       default: null,
     },
+    managerUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     code: { type: String, required: true, trim: true },
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true },
@@ -142,6 +148,8 @@ const EmployeeProfileSchema = new Schema<IEmployeeProfile>(
 EmployeeProfileSchema.index({ orgId: 1, code: 1 }, { unique: true });
 // Lookup by org + user
 EmployeeProfileSchema.index({ orgId: 1, userId: 1 });
+// Manager scope lookups
+EmployeeProfileSchema.index({ orgId: 1, managerUserId: 1 });
 // Search indexes
 EmployeeProfileSchema.index({ orgId: 1, isActive: 1, department: 1 });
 
