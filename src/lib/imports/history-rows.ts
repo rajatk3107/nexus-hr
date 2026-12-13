@@ -31,13 +31,16 @@ export interface RevenueRow {
   remark: string;
 }
 
-const PUNCH_COLUMNS = ['employee_code', 'date', 'punch_in', 'punch_out', 'break_reason'] as const;
-const REVENUE_COLUMNS = ['employee_code', 'date', 'amount', 'remark'] as const;
+const PUNCH_COLUMNS = ['employee_code', 'date', 'punch_in', 'punch_out'] as const;
+const PUNCH_OPTIONAL = ['break_reason'] as const;
+const REVENUE_COLUMNS = ['employee_code', 'date', 'amount'] as const;
+const REVENUE_OPTIONAL = ['remark'] as const;
 
 /** Map column name -> index, or return the first missing column name. */
 function mapHeader(
   table: string[][],
   required: readonly string[],
+  optional: readonly string[] = [],
 ): { index: Record<string, number> } | { headerError: string } {
   if (table.length === 0) return { headerError: 'File is empty' };
   const names = table[0].map((c) => c.trim().toLowerCase());
@@ -46,6 +49,10 @@ function mapHeader(
     const i = names.indexOf(col);
     if (i === -1) return { headerError: `Missing column: ${col}` };
     index[col] = i;
+  }
+  for (const col of optional) {
+    const i = names.indexOf(col);
+    if (i !== -1) index[col] = i;
   }
   return { index };
 }
@@ -69,7 +76,7 @@ export function readPunchRows(table: string[][]): {
   errors: RowError[];
   headerError?: string;
 } {
-  const header = mapHeader(table, PUNCH_COLUMNS);
+  const header = mapHeader(table, PUNCH_COLUMNS, PUNCH_OPTIONAL);
   if ('headerError' in header) return { rows: [], errors: [], headerError: header.headerError };
   const ix = header.index;
   const rows: PunchRow[] = [];
@@ -78,7 +85,7 @@ export function readPunchRows(table: string[][]): {
   for (let r = 1; r < table.length; r++) {
     const cells = table[r];
     const row = r + 1;
-    const get = (col: string) => (cells[ix[col]] ?? '').trim();
+    const get = (col: string) => (ix[col] === undefined ? '' : (cells[ix[col]] ?? '')).trim();
     const fail = (message: string) => errors.push({ row, message });
 
     const employeeCode = get('employee_code').toUpperCase();
@@ -106,7 +113,7 @@ export function readRevenueRows(table: string[][]): {
   errors: RowError[];
   headerError?: string;
 } {
-  const header = mapHeader(table, REVENUE_COLUMNS);
+  const header = mapHeader(table, REVENUE_COLUMNS, REVENUE_OPTIONAL);
   if ('headerError' in header) return { rows: [], errors: [], headerError: header.headerError };
   const ix = header.index;
   const rows: RevenueRow[] = [];
@@ -115,7 +122,7 @@ export function readRevenueRows(table: string[][]): {
   for (let r = 1; r < table.length; r++) {
     const cells = table[r];
     const row = r + 1;
-    const get = (col: string) => (cells[ix[col]] ?? '').trim();
+    const get = (col: string) => (ix[col] === undefined ? '' : (cells[ix[col]] ?? '')).trim();
     const fail = (message: string) => errors.push({ row, message });
 
     const employeeCode = get('employee_code').toUpperCase();

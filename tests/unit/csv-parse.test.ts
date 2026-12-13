@@ -22,4 +22,10 @@ describe('parseCsv', () => {
     expect(parseCsv('')).toEqual([]);
     expect(parseCsv('\n\r\n')).toEqual([]);
   });
+  it('drops lines whose cells are all empty (Excel trailing commas)', () => {
+    expect(parseCsv('a,b\r\n1,2\r\n,,,\r\n , ,\r\n,,,')).toEqual([
+      ['a', 'b'],
+      ['1', '2'],
+    ]);
+  });
 });

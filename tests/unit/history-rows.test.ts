@@ -56,6 +56,16 @@ describe('readPunchRows', () => {
     expect(r.errors).toEqual([]);
     expect(r.rows[0]).toMatchObject({ employeeCode: 'A', punchIn: '09:00', punchOut: '17:00' });
   });
+  it('parses without the optional break_reason column', () => {
+    const r = readPunchRows(parseCsv('employee_code,date,punch_in,punch_out\nA,2026-12-10,09:00,10:00'));
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0].breakReason).toBeNull();
+  });
+  it('ignores Excel trailing empty rows', () => {
+    const r = punches('A,2026-12-10,09:00,10:00,', ',,,,\r', ',,,,');
+    expect(r.errors).toEqual([]);
+    expect(r.rows).toHaveLength(1);
+  });
   it('reports a missing column', () => {
     const r = readPunchRows(parseCsv('employee_code,date,punch_in,break_reason\nA,2026-12-10,09:00,'));
     expect(r.headerError).toBe('Missing column: punch_out');
@@ -123,6 +133,14 @@ describe('readRevenueRows', () => {
     expect(rv(`A,2026-12-10,5,${'x'.repeat(501)}`).errors[0].message).toMatch(/500/);
     expect(rv(`A,2026-12-10,5,${'x'.repeat(500)}`).errors).toEqual([]);
     expect(rv('A,2026-02-30,5,').errors[0].message).toBe('Invalid date');
+  });
+  it('parses without the optional remark column', () => {
+    const r = readRevenueRows(parseCsv('employee_code,date,amount\nA,2026-12-10,5'));
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0].remark).toBe('');
+  });
+  it('ignores Excel trailing empty rows', () => {
+    expect(readRevenueRows(parseCsv('employee_code,date,amount,remark\r\nA,2026-12-10,5,x\r\n,,,\r\n,,,')).errors).toEqual([]);
   });
   it('reports missing column', () => {
     expect(readRevenueRows(parseCsv('employee_code,date,remark\nA,2026-12-10,')).headerError).toBe(

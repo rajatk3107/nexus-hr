@@ -1,7 +1,8 @@
 /**
  * Minimal RFC 4180 CSV parser (client-safe, no dependencies).
  * Handles quoted cells, "" escapes, CRLF/LF, a leading UTF-8 BOM, and drops
- * fully blank lines.
+ * blank lines and lines whose cells are all empty/whitespace (e.g. Excel's
+ * trailing ",,,"). Dropped lines do not count toward row numbers.
  */
 export function parseCsv(text: string): string[][] {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -16,7 +17,7 @@ export function parseCsv(text: string): string[][] {
   const endRow = () => {
     if (lineHasContent) {
       row.push(cell);
-      rows.push(row);
+      if (row.some((c) => c.trim() !== '')) rows.push(row);
     }
     row = [];
     cell = '';
