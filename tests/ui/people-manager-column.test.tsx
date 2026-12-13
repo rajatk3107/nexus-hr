@@ -52,16 +52,18 @@ function row(id: string, name: string, manager: unknown) {
 function renderPage(role: AuthMembership['role']) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
+    vi.fn(async (url: string) =>
       new Response(
         JSON.stringify({
-          data: {
+          data: String(url).endsWith('/managers')
+            ? { managers: [{ userId: 'm2', name: 'Sunita Das', email: 's@x.in' }] }
+            : {
             employees: [
               row('a1', 'Aarav Sharma', { userId: 'm1', name: 'Arjun Rao', active: false }),
               row('b2', 'Priya Nair', null),
               row('c3', 'Kabir Khan', { userId: 'm2', name: 'Sunita Das', active: true }),
             ],
-          },
+            },
           error: null,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -89,15 +91,29 @@ function renderPage(role: AuthMembership['role']) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('People page manager column', () => {
-  it('shows manager state for admins', async () => {
+  it('HR picks managers from a dropdown on each row', async () => {
     renderPage('HR_ADMIN');
+    await screen.findByRole('table');
+    const aarav = (await screen.findAllByLabelText('Manager for Aarav Sharma'))[0] as HTMLSelectElement;
+    expect(aarav.selectedOptions[0].textContent).toBe('Arjun Rao (inactive)');
+    const priya = screen.getAllByLabelText('Manager for Priya Nair')[0] as HTMLSelectElement;
+    expect(priya.selectedOptions[0].textContent).toBe('No manager');
+    const kabir = screen.getAllByLabelText('Manager for Kabir Khan')[0] as HTMLSelectElement;
+    expect(kabir.selectedOptions[0].textContent).toBe('Sunita Das');
+    expect(screen.getByLabelText('Filter by manager')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /managers/i })).toBeInTheDocument();
+  });
+
+  it('Payroll sees manager names as text, with no dropdown or Managers button', async () => {
+    renderPage('PAYROLL_ADMIN');
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
     const find = (n: string) => rows.find((r) => r.textContent?.includes(n))!;
     expect(within(find('Aarav')).getByText('No active manager')).toBeInTheDocument();
     expect(within(find('Priya')).getByText('No manager')).toBeInTheDocument();
     expect(within(find('Kabir')).getByText('Sunita Das')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter by manager')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Manager for Aarav Sharma')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^managers$/i })).not.toBeInTheDocument();
   });
 
   it('hides the manager column for managers', async () => {

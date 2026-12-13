@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, UserPlus } from 'lucide-react';
+import { Search, UserPlus, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
 import { formatHM } from '@/lib/domain/attendance';
@@ -25,6 +25,9 @@ import {
   MissingPunchModal,
   type MissingPunchTarget,
 } from '@/components/modals/MissingPunchModal';
+import { ManagerSelect } from '@/components/managers/ManagerSelect';
+import { ManagersPanel } from '@/components/managers/ManagersPanel';
+import type { ManagerOption } from '@/components/managers/types';
 
 interface EmployeeListItem extends EditableEmployee {
   avatarInitials: string;
@@ -72,6 +75,7 @@ export default function PeoplePage() {
   const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
+  const [managersOpen, setManagersOpen] = useState(false);
   const [missingTarget, setMissingTarget] = useState<MissingPunchTarget | null>(
     null
   );
@@ -97,13 +101,6 @@ export default function PeoplePage() {
     return ['all', ...Array.from(set)];
   }, [data?.employees]);
 
-  const managerOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const e of data?.employees || []) {
-      if (e.manager) seen.set(e.manager.userId, e.manager.name);
-    }
-    return Array.from(seen, ([userId, name]) => ({ userId, name }));
-  }, [data?.employees]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -133,6 +130,37 @@ export default function PeoplePage() {
   const showManager =
     can(membership.role, 'assignManager') ||
     can(membership.role, 'viewPayrollPage');
+  const canAssignManager = can(membership.role, 'assignManager');
+
+  const { data: managersData } = useQuery({
+    queryKey: ['org', org.id, 'managers'],
+    queryFn: () =>
+      apiFetch<{ managers: ManagerOption[] }>(`/api/orgs/${org.id}/managers`),
+    enabled: canAssignManager,
+  });
+  const managers = managersData?.managers ?? [];
+
+  // Filter options: every active manager plus anyone still referenced by a row.
+  const managerOptions = (() => {
+    const seen = new Map<string, string>(managers.map((m) => [m.userId, m.name]));
+    for (const e of data?.employees || []) {
+      if (e.manager && !seen.has(e.manager.userId)) seen.set(e.manager.userId, e.manager.name);
+    }
+    return Array.from(seen, ([userId, name]) => ({ userId, name }));
+  })();
+
+  function managerCell(emp: EmployeeListItem) {
+    return canAssignManager ? (
+      <ManagerSelect
+        orgId={org.id}
+        employee={emp}
+        managers={managers}
+        onChanged={refreshAll}
+      />
+    ) : (
+      managerLabel(emp.manager)
+    );
+  }
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ['org', org.id] });
@@ -196,18 +224,29 @@ export default function PeoplePage() {
             </select>
           )}
         </div>
-        {canAdd && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingEmp(null);
-              setEmpModalOpen(true);
-            }}
-            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
-          >
-            <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add Employee
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {canAssignManager && (
+            <button
+              type="button"
+              onClick={() => setManagersOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <Users aria-hidden="true" className="w-3.5 h-3.5" /> Managers
+            </button>
+          )}
+          {canAdd && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingEmp(null);
+                setEmpModalOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add Employee
+            </button>
+          )}
+        </div>
       </div>
 
       {isError && !data ? (
@@ -285,7 +324,7 @@ export default function PeoplePage() {
                       </td>
                       {showManager && (
                         <td className="py-3 px-4 text-slate-600">
-                          {managerLabel(emp.manager)}
+                          {managerCell(emp)}
                         </td>
                       )}
                       <td className="py-3 px-4">
@@ -383,8 +422,8 @@ export default function PeoplePage() {
                           {emp.roleTitle} · {emp.department}
                         </div>
                         {showManager && (
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {managerLabel(emp.manager)}
+                          <div className="mt-1 text-[11px] text-slate-500 truncate">
+                            {managerCell(emp)}
                           </div>
                         )}
                       </div>
@@ -453,6 +492,19 @@ export default function PeoplePage() {
             })}
           </div>
         </>
+      )}
+
+      {canAssignManager && (
+        <ManagersPanel
+          open={managersOpen}
+          onClose={() => setManagersOpen(false)}
+          orgId={org.id}
+          orgName={org.name}
+          managers={managers}
+          employees={data?.employees ?? []}
+          canAddManager={can(membership.role, 'manageMembers')}
+          onChanged={refreshAll}
+        />
       )}
 
       <EmployeeOverviewDrawer

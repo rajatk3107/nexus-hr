@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, Fingerprint, Lock, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, Lock, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
@@ -182,6 +182,7 @@ export default function OrgsPage() {
       setMemberPassword('');
       setAddMemberOpen(false);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
+      qc.invalidateQueries({ queryKey: ['org', org.id, 'managers'] });
     } catch (err) {
       setMemberError(err instanceof Error ? err.message : 'Failed to add member');
     } finally {
@@ -200,6 +201,7 @@ export default function OrgsPage() {
       );
       showToast(`Removed ${m.name}`);
       qc.invalidateQueries({ queryKey: ['org', org.id, 'members'] });
+      qc.invalidateQueries({ queryKey: ['org', org.id, 'managers'] });
       setMemberToRemove(null);
     } catch (err) {
       showToast(
@@ -300,10 +302,17 @@ export default function OrgsPage() {
               </button>
               <button
                 type="button"
+                onClick={() => openMemberModal('MANAGER')}
+                className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold flex items-center gap-1"
+              >
+                <Users className="w-3.5 h-3.5" /> + Manager
+              </button>
+              <button
+                type="button"
                 onClick={() => openMemberModal('HR_ADMIN')}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1"
               >
-                <UserPlus className="w-3.5 h-3.5" /> Add Admin
+                <UserPlus className="w-3.5 h-3.5" /> Add team member
               </button>
             </div>
           </div>
@@ -481,7 +490,7 @@ export default function OrgsPage() {
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 id="add-member-title" className="text-sm font-bold text-slate-900">
-            Add Admin or Punch Operator to {org.name}
+            Add team member to {org.name}
           </h2>
           <button
             type="button"

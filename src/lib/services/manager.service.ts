@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { HttpError } from '@/lib/api-response';
 import { connectDB } from '@/lib/db';
-import { OrganizationMembership, User } from '@/models';
+import { EmployeeProfile, OrganizationMembership, User } from '@/models';
 
 export interface ManagerOption {
   userId: string;
@@ -99,4 +99,38 @@ export function managerRefFor(
   managerUserId: mongoose.Types.ObjectId | string | null | undefined
 ): ManagerRef | null {
   return managerUserId ? refs.get(managerUserId.toString()) ?? null : null;
+}
+
+/**
+ * Make `employeeIds` exactly the manager's team: listed employees get this
+ * manager, anyone else currently under them is unassigned. All ids must be
+ * employees of this org, otherwise nothing changes.
+ */
+export async function setManagerTeam(
+  orgId: string,
+  managerUserId: string,
+  employeeIds: string[]
+): Promise<string[]> {
+  await assertAssignableManager(orgId, managerUserId);
+  const unique = [...new Set(employeeIds)];
+  if (unique.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+    throw new HttpError(400, 'Unknown employee in the list', 'INVALID_EMPLOYEE_ID');
+  }
+  await connectDB();
+  const found = await EmployeeProfile.countDocuments({ orgId, _id: { $in: unique } });
+  if (found !== unique.length) {
+    throw new HttpError(400, 'Unknown employee in the list', 'INVALID_EMPLOYEE_ID');
+  }
+  const manager = new mongoose.Types.ObjectId(managerUserId);
+  await EmployeeProfile.updateMany(
+    { orgId, managerUserId: manager, _id: { $nin: unique } },
+    { $set: { managerUserId: null } }
+  );
+  if (unique.length > 0) {
+    await EmployeeProfile.updateMany(
+      { orgId, _id: { $in: unique } },
+      { $set: { managerUserId: manager } }
+    );
+  }
+  return unique;
 }
