@@ -5,8 +5,13 @@ A production-grade, full-stack **Next.js 16 (App Router) + TypeScript + MongoDB 
 ## Features
 
 - **Multi-Organization** — Users can belong to multiple orgs with different roles
-- **5-Role RBAC** — Super Admin, HR Admin, Payroll Admin, Employee, Punch Operator
+- **6-Role RBAC** — Super Admin, HR Admin, Payroll Admin, Manager, Employee, Punch Operator
+- **Manager Role** — A Manager sees and works with only the employees assigned to them
 - **Real-Time Attendance** — Multi-punch daily sessions with live timers
+- **Revenue Entries** — Record revenue per employee per day; a day can have many entries, each with a remark
+- **Day History** — Pick a date to see who was present, hours worked and revenue per person, plus totals
+- **Upload History** — Import past punches and revenue from CSV. Download a sample CSV, preview the rows, and pick one choice (skip all or replace all) for any conflicts. Punch rows must be dated before today
+- **Punch-Button Setting** — Choose whether punch buttons sit beside each employee's name or only inside the employee's page. Super Admin changes it in Orgs & Admins
 - **Custom Salary Builder** — Arbitrary earnings, fixed/percent deductions, tax regimes
 - **PDF Payslips & CSV Exports** — Pure-JS generation (no Chromium needed)
 - **Responsive UI** — Desktop, Tablet (768px), Mobile (393px) with zero overflow
@@ -60,9 +65,25 @@ All passwords: `Password123!`
 | rohan@apextech.in | SUPER_ADMIN | Apex Tech + Veloce Cloud |
 | sneha.hr@apextech.in | HR_ADMIN | Apex Tech |
 | vikram.pay@apextech.in | PAYROLL_ADMIN | Apex Tech |
+| manager@apextech.in | MANAGER (Arjun Rao; manages Aarav and Priya) | Apex Tech |
 | aarav@apextech.in | EMPLOYEE | Apex Tech |
 | desk@apextech.in | PUNCH_OPERATOR | Apex Tech |
 | liam@velocecloud.io | EMPLOYEE | Veloce Cloud |
+
+### Who Can Do What
+
+| Action | Super Admin | HR Admin | Payroll Admin | Manager | Punch Operator | Employee |
+|--------|:-:|:-:|:-:|:-:|:-:|:-:|
+| View employees | Yes | Yes | Yes | Own people only | No | No |
+| Punch for others | Yes | Yes | Yes | Own people only | Yes | No |
+| Correct attendance | Yes | Yes | Yes | Own people only | No | No |
+| View / add revenue | Yes | Yes | Yes | Own people only | No | No |
+| Day history | Yes | Yes | Yes | Own people only | No | No |
+| Upload history (CSV) | Yes | Yes | Yes | Own people only | No | No |
+| Edit salary | Yes | No | Yes | Own people only | No | No |
+| Assign managers | Yes | Yes | No | No | No | No |
+
+Employees can see their own data, including their own revenue, but cannot add revenue.
 
 ### Commands
 
