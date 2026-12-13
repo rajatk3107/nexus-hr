@@ -64,7 +64,7 @@ describe('UploadHistoryModal', () => {
     ).toHaveLength(1);
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toBeDisabled();
-    expect(screen.getByLabelText('Skip all 3 — keep what’s already saved')).not.toBeChecked();
+    expect(screen.getByLabelText('Skip all 3 — keep what\'s already saved')).not.toBeChecked();
 
     await userEvent.click(screen.getByLabelText('Replace all 3 with the file'));
     expect(save).toBeEnabled();
@@ -148,6 +148,15 @@ describe('UploadHistoryModal', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it('keeps the chosen file in the input after preview', async () => {
+    setup();
+    apiFetch.mockResolvedValueOnce(preview());
+    await chooseFile();
+    await screen.findByText('4 rows ready to save');
+    const input = screen.getByLabelText('CSV file') as HTMLInputElement;
+    expect(input.files?.[0]?.name).toBe('h.csv');
+  });
+
   it('shows the server message when preview fails', async () => {
     setup();
     apiFetch.mockRejectedValueOnce(new Error('File is too large'));
@@ -176,6 +185,9 @@ describe('UploadHistoryModal', () => {
     apiFetch.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
     fireEvent.click(save);
     fireEvent.click(save);
+    expect(screen.getByLabelText('Revenue')).toBeDisabled();
+    expect(screen.getByLabelText('CSV file')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(apiFetch).toHaveBeenCalledTimes(2); // 1 preview + 1 commit
     await waitFor(() => expect(save).toBeDisabled());
     resolve({

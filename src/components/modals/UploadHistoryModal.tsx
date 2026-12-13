@@ -47,20 +47,20 @@ function UploadHistoryInner({
 
   const endpoint = (k: Kind) => `/api/orgs/${orgId}/imports/${k}`;
 
-  function reset() {
+  function reset(clearInput = false) {
     seqRef.current += 1; // ignore any preview still in flight
     setCsv(null);
     setPreview(null);
     setConflictMode(null);
     setError(null);
     setLoading(false);
-    if (fileRef.current) fileRef.current.value = '';
+    if (clearInput && fileRef.current) fileRef.current.value = '';
   }
 
   function changeKind(next: Kind) {
     if (next === kind) return;
     setKind(next);
-    reset();
+    reset(true);
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -163,6 +163,7 @@ function UploadHistoryInner({
                 name="upload-kind"
                 checked={kind === k}
                 onChange={() => changeKind(k)}
+                disabled={saving}
               />
               {k === 'punches' ? 'Punches' : 'Revenue'}
             </label>
@@ -244,7 +245,7 @@ function UploadHistoryInner({
                     checked={conflictMode === 'skip'}
                     onChange={() => setConflictMode('skip')}
                   />
-                  Skip all {conflictCount} — keep what’s already saved
+                  Skip all {conflictCount} — keep what&apos;s already saved
                 </label>
                 <label className="flex items-center gap-2 text-slate-700">
                   <input
@@ -265,6 +266,7 @@ function UploadHistoryInner({
         <button
           type="button"
           onClick={onClose}
+          disabled={saving}
           className={`${btn} text-slate-600 hover:bg-slate-100`}
         >
           Cancel
