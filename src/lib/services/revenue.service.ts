@@ -18,6 +18,7 @@ export interface RevenueEntryDTO {
   id: string;
   employeeId: string;
   dateKey: string;
+  time: string | null;
   amount: number;
   remark: string;
   source: 'MANUAL' | 'IMPORT';
@@ -46,6 +47,7 @@ function toDTO(e: IRevenueEntry, names: Map<string, string>): RevenueEntryDTO {
     id: e._id.toString(),
     employeeId: e.employeeId.toString(),
     dateKey: e.dateKey,
+    time: e.time ?? null,
     amount: e.amount,
     remark: e.remark ?? '',
     source: e.source,
@@ -85,7 +87,7 @@ export async function listRevenue(
       dateKey: monthDateKeyRange(q.month),
     };
   }
-  const entries = await RevenueEntry.find(filter).sort({ dateKey: -1, createdAt: 1 });
+  const entries = await RevenueEntry.find(filter).sort({ dateKey: -1, time: 1, createdAt: 1 });
   return toDTOs(entries);
 }
 
@@ -102,6 +104,7 @@ export async function createRevenueEntry(
     orgId: ctx.org._id,
     employeeId: employee._id,
     dateKey: input.dateKey,
+    time: input.time ?? null,
     amount: input.amount,
     remark: (input.remark ?? '').trim(),
     createdByUserId: userId,
@@ -136,6 +139,7 @@ export async function updateRevenueEntry(
     assertNotFuture(ctx, patch.dateKey);
     entry.dateKey = patch.dateKey;
   }
+  if (patch.time !== undefined) entry.time = patch.time;
   if (patch.amount !== undefined) entry.amount = patch.amount;
   if (patch.remark !== undefined) entry.remark = patch.remark.trim();
   entry.updatedByUserId = new Types.ObjectId(ctx.auth.userId);

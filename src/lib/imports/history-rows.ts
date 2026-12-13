@@ -27,6 +27,8 @@ export interface RevenueRow {
   row: number;
   employeeCode: string;
   dateKey: string;
+  /** 'HH:MM' when the optional time column is filled, else null. */
+  time: string | null;
   amount: number;
   remark: string;
 }
@@ -34,7 +36,7 @@ export interface RevenueRow {
 const PUNCH_COLUMNS = ['employee_code', 'date', 'punch_in', 'punch_out'] as const;
 const PUNCH_OPTIONAL = ['break_reason'] as const;
 const REVENUE_COLUMNS = ['employee_code', 'date', 'amount'] as const;
-const REVENUE_OPTIONAL = ['remark'] as const;
+const REVENUE_OPTIONAL = ['remark', 'time'] as const;
 
 /** Map column name -> index, or return the first missing column name. */
 function mapHeader(
@@ -135,11 +137,15 @@ export function readRevenueRows(table: string[][]): {
     const parsedAmount = revenueAmountSchema.safeParse(Number(rawAmount));
     if (!parsedAmount.success) { fail(parsedAmount.error.issues[0].message); continue; }
 
+    const rawTime = get('time');
+    const time = rawTime ? normaliseTime(rawTime) : null;
+    if (rawTime && !time) { fail('Invalid time (use 24-hour HH:MM)'); continue; }
+
     const remark = get('remark');
     const parsedRemark = revenueRemarkSchema.safeParse(remark);
     if (!parsedRemark.success) { fail(parsedRemark.error.issues[0].message); continue; }
 
-    rows.push({ row, employeeCode, dateKey, amount: parsedAmount.data, remark });
+    rows.push({ row, employeeCode, dateKey, time, amount: parsedAmount.data, remark });
   }
   return { rows, errors };
 }

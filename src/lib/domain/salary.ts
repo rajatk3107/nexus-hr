@@ -107,6 +107,16 @@ export function computeSalary(salary: SalaryInput): SalaryResult {
 /**
  * Format a money amount with the given currency symbol and locale.
  */
+/** Display symbol for each supported org currency. Client-safe. */
+export const CURRENCY_SYMBOLS = {
+  INR: '₹',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+} as const;
+
+export type SupportedCurrency = keyof typeof CURRENCY_SYMBOLS;
+
 export function formatMoney(
   amount: number,
   symbol: string = '₹',
@@ -114,6 +124,27 @@ export function formatMoney(
 ): string {
   const locale = currency === 'INR' ? 'en-IN' : 'en-US';
   return `${symbol}${Math.round(amount).toLocaleString(locale)}`;
+}
+
+/** Like formatMoney but keeps up to 2 decimals (for revenue entries). */
+export function formatMoneyExact(
+  amount: number,
+  symbol: string = '₹',
+  currency: string = 'INR'
+): string {
+  const locale = currency === 'INR' ? 'en-IN' : 'en-US';
+  return `${symbol}${amount.toLocaleString(locale, { maximumFractionDigits: 2 })}`;
+}
+
+/** '2026-12-10' + '14:35' → '10 Dec 2026, 2:35 pm' (no timezone math: both are org wall-clock). */
+export function formatRevenueWhen(dateKey: string, time: string | null): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const date = `${d} ${months[m - 1]} ${y}`;
+  if (!time) return date;
+  const [hh, mm] = time.split(':').map(Number);
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${date}, ${h12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'am' : 'pm'}`;
 }
 
 export function getDaysInMonth(monthKey: string): number {

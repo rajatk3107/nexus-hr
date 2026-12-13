@@ -7,6 +7,8 @@ export interface IRevenueEntry extends Document {
   orgId: mongoose.Types.ObjectId;
   employeeId: mongoose.Types.ObjectId;
   dateKey: string;
+  /** Optional wall-clock time 'HH:MM' (org timezone) when the revenue happened. */
+  time: string | null;
   amount: number;
   remark: string;
   createdByUserId: mongoose.Types.ObjectId;
@@ -21,6 +23,7 @@ const RevenueEntrySchema = new Schema<IRevenueEntry>(
     orgId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
     employeeId: { type: Schema.Types.ObjectId, ref: 'EmployeeProfile', required: true },
     dateKey: { type: String, required: true },
+    time: { type: String, default: null },
     amount: { type: Number, required: true },
     remark: { type: String, default: '' },
     createdByUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },

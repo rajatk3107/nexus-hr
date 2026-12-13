@@ -13,6 +13,7 @@ import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import type { OrgRole } from '@/models/OrganizationMembership';
 import { can } from '@/lib/permissions';
 import { strongPasswordSchema } from '@/lib/validators/auth';
+import { CURRENCY_SYMBOLS, type SupportedCurrency } from '@/lib/domain/salary';
 
 interface MemberItem {
   id: string;
@@ -34,6 +35,7 @@ export default function OrgsPage() {
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [savingPlacement, setSavingPlacement] = useState(false);
   const placement = org.punchButtonPlacement ?? 'BESIDE_NAME';
+  const [savingCurrency, setSavingCurrency] = useState(false);
 
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [memberName, setMemberName] = useState('');
@@ -108,6 +110,27 @@ export default function OrgsPage() {
       );
     } finally {
       setSavingPlacement(false);
+    }
+  }
+
+  async function handleCurrencyChange(next: SupportedCurrency) {
+    if (next === org.currency) return;
+    setSavingCurrency(true);
+    try {
+      await apiFetch(`/api/orgs/${org.id}/policy`, {
+        method: 'PATCH',
+        body: JSON.stringify({ currency: next }),
+      });
+      await qc.invalidateQueries({ queryKey: ['auth', 'me'] });
+      await qc.invalidateQueries({ queryKey: ['org', org.id] });
+      showToast(`Currency changed to ${next} (${CURRENCY_SYMBOLS[next]})`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to update currency',
+        'error'
+      );
+    } finally {
+      setSavingCurrency(false);
     }
   }
 
@@ -414,6 +437,37 @@ export default function OrgsPage() {
               </label>
             ))}
           </fieldset>
+        )}
+
+        {can(membership.role, 'managePolicy') && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 h-fit">
+            <h3 className="text-sm font-bold text-slate-900">
+              <label htmlFor="org-currency">Currency</label>
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Used for salaries and revenue in {org.name}. Amounts are not converted.
+            </p>
+            <select
+              id="org-currency"
+              value={org.currency}
+              disabled={savingCurrency}
+              onChange={(e) => handleCurrencyChange(e.target.value as SupportedCurrency)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              {(
+                [
+                  ['INR', 'Indian Rupee'],
+                  ['USD', 'US Dollar'],
+                  ['EUR', 'Euro'],
+                  ['GBP', 'British Pound'],
+                ] as const
+              ).map(([code, name]) => (
+                <option key={code} value={code}>
+                  {CURRENCY_SYMBOLS[code]} {name} ({code})
+                </option>
+              ))}
+            </select>
+          </div>
         )}
       </div>
 

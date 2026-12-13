@@ -361,6 +361,7 @@ async function writeRevenueDays(
       orgId,
       employeeId: d.employeeId,
       dateKey: d.dateKey,
+      time: r.time,
       amount: r.amount,
       remark: r.remark,
       createdByUserId: userId,

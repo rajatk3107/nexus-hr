@@ -614,6 +614,28 @@ describe('punch button placement setting', () => {
     expect(stored!.punchButtonPlacement ?? 'BESIDE_NAME').toBe('BESIDE_NAME');
   });
 
+  it('SUPER_ADMIN changes the currency; the symbol follows; HR gets 403', async () => {
+    const rohan = await loginAndGetCookies(ROHAN);
+    const res = await policyPATCH(
+      authedRequest(`http://localhost:3000/api/orgs/${seed.veloceOrgId}/policy`, rohan, {
+        method: 'PATCH',
+        body: { currency: 'INR' },
+      }),
+      orgParams({ orgId: seed.veloceOrgId })
+    );
+    expect(res.status).toBe(200);
+    const org = (await res.json()).data.organization;
+    expect(org.currency).toBe('INR');
+    expect(org.symbol).toBe('₹');
+    const stored = await Organization.findById(seed.veloceOrgId);
+    expect(stored!.currency).toBe('INR');
+    expect(stored!.symbol).toBe('₹');
+
+    expect((await patchPolicy(rohan, { currency: 'YEN' })).status).toBe(400);
+    const hr = await loginAndGetCookies(HR);
+    expect((await patchPolicy(hr, { currency: 'USD' })).status).toBe(403);
+  });
+
   it('roster rows carry todaySessions with only inAt/outAt/breakReason', async () => {
     const cookies = await loginAndGetCookies(HR);
     const res = await deskRosterGET(

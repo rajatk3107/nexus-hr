@@ -196,6 +196,33 @@ describe('revenue entries', () => {
     expect((await post(HR, { ...base, remark: 'x'.repeat(500) })).status).toBe(201);
   });
 
+  it('stores an optional time of day and returns it', async () => {
+    const res = await post(HR, {
+      employeeId: seed.employees.kabir,
+      dateKey: today,
+      time: '14:35',
+      amount: 1200,
+      remark: 'Afternoon sale',
+    });
+    expect(res.status).toBeLessThan(300);
+    const created = (await res.json()).data.entry ?? (await RevenueEntry.findOne({ remark: 'Afternoon sale' }));
+    const listed = await (await list(HR, `?date=${today}`)).json();
+    const entry = listed.data.entries.find((e: { remark: string }) => e.remark === 'Afternoon sale');
+    expect(entry.time).toBe('14:35');
+    expect(created).toBeTruthy();
+
+    const noTime = await post(HR, { employeeId: seed.employees.kabir, dateKey: today, amount: 10 });
+    expect(noTime.status).toBeLessThan(300);
+    const listed2 = await (await list(HR, `?date=${today}`)).json();
+    expect(listed2.data.entries.find((e: { amount: number }) => e.amount === 10).time).toBeNull();
+
+    const p = await patch(HR, entry.id, { time: '09:05' });
+    expect(p.status).toBe(200);
+    expect((await RevenueEntry.findById(entry.id))!.time).toBe('09:05');
+
+    expect((await post(HR, { employeeId: seed.employees.kabir, dateKey: today, time: '25:00', amount: 5 })).status).toBe(400);
+  });
+
   it('sumRevenueByEmployee groups and respects the employee filter', async () => {
     const seeded = await RevenueEntry.find({ orgId: seed.apexOrgId });
     const keys = seeded.map((r) => r.dateKey).sort();

@@ -365,6 +365,19 @@ describe('revenue history import', () => {
     expect(await revenueTotal('kabir', today)).toEqual({ count: 1, total: 1200 });
   });
 
+  it('saves the optional time column', async () => {
+    const csv = [
+      'employee_code,date,time,amount,remark',
+      `APX-103,${d11},14:35,900,Timed`,
+      `APX-103,${d11},,100,Untimed`,
+    ].join('\n');
+    const res = await upload(HR, 'revenue', { csv, mode: 'commit' });
+    expect(res.status).toBe(200);
+    const saved = await RevenueEntry.find({ employeeId: oid(seed.employees.kabir), dateKey: d11 }).lean();
+    expect(saved.find((e) => e.remark === 'Timed')!.time).toBe('14:35');
+    expect(saved.find((e) => e.remark === 'Untimed')!.time).toBeNull();
+  });
+
   it('re-uploading the same file never doubles revenue', async () => {
     const first = await upload(HR, 'revenue', { csv: revenueCsv(), mode: 'commit' });
     expect(first.status).toBe(200);

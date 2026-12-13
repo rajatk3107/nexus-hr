@@ -11,7 +11,7 @@ import {
   formatTimeInTimezone,
   getDateKeyInTimezone,
 } from '@/lib/domain/attendance';
-import { formatMoney } from '@/lib/domain/salary';
+import { formatMoneyExact, formatRevenueWhen } from '@/lib/domain/salary';
 import { isValidDateKey } from '@/lib/validators/revenue';
 import { useOrg } from '@/components/layout/OrgContext';
 import { useToast } from '@/components/Providers';
@@ -150,7 +150,7 @@ function HistoryContent() {
   }
   if (history.isLoading || !data) return <PageShimmerSkeleton />;
 
-  const money = (n: number) => formatMoney(n, org.symbol, org.currency);
+  const money = (n: number) => formatMoneyExact(n, org.symbol, org.currency);
   const entriesByEmployee = new Map<string, RevenueEntryDTO[]>();
   for (const e of revenue.data?.entries ?? []) {
     const list = entriesByEmployee.get(e.employeeId) ?? [];
@@ -348,6 +348,7 @@ function HistoryContent() {
                                   employeeId={r.employeeId}
                                   defaultDateKey={data.dateKey}
                                   todayKey={todayKey}
+                                  timezone={org.timezone}
                                   entry={form.entry}
                                   onSaved={() => {
                                     setForm(null);
@@ -421,7 +422,7 @@ function HistoryContent() {
         open={deleting !== null}
         title="Delete this revenue entry?"
         description={
-          deleting ? `${deleting.dateKey} · ${money(deleting.amount)}` : undefined
+          deleting ? `${formatRevenueWhen(deleting.dateKey, deleting.time)} · ${money(deleting.amount)}` : undefined
         }
         confirmLabel="Delete"
         busy={deleteBusy}

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { formatMoney } from '@/lib/domain/salary';
+import { formatMoneyExact, formatRevenueWhen } from '@/lib/domain/salary';
 import type { RevenueEntryDTO } from '@/lib/services/revenue.service';
 
 export function RevenueList({
@@ -36,7 +36,7 @@ export function RevenueList({
         >
           <div className="min-w-0">
             <div className="font-semibold text-slate-800">
-              {e.dateKey} · {formatMoney(e.amount, symbol, currency)}
+              {formatRevenueWhen(e.dateKey, e.time)} · {formatMoneyExact(e.amount, symbol, currency)}
             </div>
             <div className="text-[11px] text-slate-500 truncate">
               {e.remark || 'No remark'} · {e.createdBy.name}

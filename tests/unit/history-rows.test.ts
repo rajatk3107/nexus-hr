@@ -116,8 +116,15 @@ describe('readRevenueRows', () => {
   it('parses valid rows', () => {
     const r = rv('a,2026-12-10, 5000 ,Walk-in');
     expect(r.rows).toEqual([
-      { row: 2, employeeCode: 'A', dateKey: '2026-12-10', amount: 5000, remark: 'Walk-in' },
+      { row: 2, employeeCode: 'A', dateKey: '2026-12-10', time: null, amount: 5000, remark: 'Walk-in' },
     ]);
+  });
+  it('reads an optional time column', () => {
+    const t = (line: string) =>
+      readRevenueRows(parseCsv(['employee_code,date,time,amount,remark', line].join('\n')));
+    expect(t('A,2026-12-10,9:05,100,x').rows[0].time).toBe('09:05');
+    expect(t('A,2026-12-10,,100,x').rows[0].time).toBeNull();
+    expect(t('A,2026-12-10,25:00,100,x').errors[0].message).toBe('Invalid time (use 24-hour HH:MM)');
   });
   it('rejects bad amounts', () => {
     for (const a of ['abc', '0', '-5', '10.005', '"1,500"', '']) {
@@ -165,7 +172,7 @@ describe('SAMPLE_CSV', () => {
       'employee_code,date,punch_in,punch_out,break_reason\nEMP001,2026-12-10,09:02,13:00,Lunch Break\nEMP001,2026-12-10,13:45,18:10,End of Shift\n',
     );
     expect(SAMPLE_CSV.revenue).toBe(
-      'employee_code,date,amount,remark\nEMP001,2026-12-10,5000,Walk-in customer\nEMP001,2026-12-10,4500,Repeat order\n',
+      'employee_code,date,time,amount,remark\nEMP001,2026-12-10,11:30,5000,Walk-in customer\nEMP001,2026-12-10,16:45,4500,Repeat order\n',
     );
   });
 });

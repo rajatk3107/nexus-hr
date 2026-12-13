@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
-import { formatMoney } from '@/lib/domain/salary';
+import { formatMoneyExact, formatRevenueWhen } from '@/lib/domain/salary';
 import { useToast } from '@/components/Providers';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { RevenueEntryForm } from './RevenueEntryForm';
@@ -16,6 +16,7 @@ export function EmployeeRevenueSection({
   employeeId,
   month,
   todayKey,
+  timezone,
   symbol,
   currency,
   canWrite,
@@ -24,6 +25,7 @@ export function EmployeeRevenueSection({
   employeeId: string;
   month: string;
   todayKey: string;
+  timezone?: string;
   symbol: string;
   currency: string;
   canWrite: boolean;
@@ -69,7 +71,7 @@ export function EmployeeRevenueSection({
     <div>
       <div className="flex items-center justify-between mb-2.5">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Revenue ({month}) · {formatMoney(data?.total ?? 0, symbol, currency)}
+          Revenue ({month}) · {formatMoneyExact(data?.total ?? 0, symbol, currency)}
         </h4>
         {canWrite && formEntry === null && (
           <button
@@ -88,6 +90,7 @@ export function EmployeeRevenueSection({
             employeeId={employeeId}
             defaultDateKey={defaultDate}
             todayKey={todayKey}
+            timezone={timezone}
             entry={formEntry === 'new' ? undefined : formEntry}
             onSaved={refresh}
             onCancel={() => setFormEntry(null)}
@@ -111,7 +114,7 @@ export function EmployeeRevenueSection({
         title="Delete this revenue entry?"
         description={
           deleting
-            ? `${deleting.dateKey} · ${formatMoney(deleting.amount, symbol, currency)}`
+            ? `${formatRevenueWhen(deleting.dateKey, deleting.time)} · ${formatMoneyExact(deleting.amount, symbol, currency)}`
             : undefined
         }
         confirmLabel="Delete"

@@ -3,6 +3,7 @@ import { handleApiError, ok } from '@/lib/api-response';
 import { requireOrgMembership } from '@/lib/auth/rbac';
 import { PERMISSIONS } from '@/lib/permissions';
 import { updateOrgPolicySchema } from '@/lib/validators';
+import { CURRENCY_SYMBOLS } from '@/lib/domain/salary';
 import { EmployeeProfile } from '@/models';
 
 export const runtime = 'nodejs';
@@ -40,6 +41,11 @@ export async function PATCH(
       org.punchButtonPlacement = parsed.punchButtonPlacement;
     }
 
+    if (parsed.currency !== undefined) {
+      org.currency = parsed.currency;
+      org.symbol = CURRENCY_SYMBOLS[parsed.currency];
+    }
+
     await org.save();
 
     // Update active employees' default targets to match org policy if requested
@@ -70,6 +76,8 @@ export async function PATCH(
         includeOvertime: org.includeOvertime ?? false,
         overtimeMultiplier: org.overtimeMultiplier ?? 1,
         punchButtonPlacement: org.punchButtonPlacement ?? 'BESIDE_NAME',
+        currency: org.currency,
+        symbol: org.symbol,
       },
     });
   } catch (error) {

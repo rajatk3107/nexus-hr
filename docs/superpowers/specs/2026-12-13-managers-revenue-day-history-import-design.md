@@ -206,10 +206,13 @@ EMP001,2026-12-10,13:45,18:10,End of Shift
 
 Revenue — one row per entry:
 ```
-employee_code,date,amount,remark
-EMP001,2026-12-10,5000,Walk-in customer
-EMP001,2026-12-10,4500,Repeat order
+employee_code,date,time,amount,remark
+EMP001,2026-12-10,11:30,5000,Walk-in customer
+EMP001,2026-12-10,16:45,4500,Repeat order
 ```
+`time` (24-hour HH:MM, org timezone) and `remark` are optional columns. Each
+revenue entry may carry an optional time of day (added 2026-12-13 at the
+user's request); entries are listed by date, then time.
 
 **Flow**
 1. Upload file → server parses and validates (dry run, nothing saved) and

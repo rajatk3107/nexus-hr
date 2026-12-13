@@ -24,6 +24,12 @@ export const revenueAmountSchema = z
     message: 'Amount can have at most 2 decimal places',
   });
 
+export const TIME_OF_DAY_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const revenueTimeSchema = z
+  .string()
+  .regex(TIME_OF_DAY_RE, 'Time must be HH:MM (24-hour)');
+
 export const revenueRemarkSchema = z
   .string()
   .max(500, 'Remark must be at most 500 characters');
@@ -31,6 +37,7 @@ export const revenueRemarkSchema = z
 export const revenueCreateSchema = z.object({
   employeeId: z.string().min(1, 'Employee ID is required'),
   dateKey: dateKeySchema,
+  time: revenueTimeSchema.nullable().optional(),
   amount: revenueAmountSchema,
   remark: revenueRemarkSchema.optional(),
 });
@@ -38,6 +45,7 @@ export const revenueCreateSchema = z.object({
 export const revenueUpdateSchema = z
   .object({
     dateKey: dateKeySchema,
+    time: revenueTimeSchema.nullable(),
     amount: revenueAmountSchema,
     remark: revenueRemarkSchema,
   })

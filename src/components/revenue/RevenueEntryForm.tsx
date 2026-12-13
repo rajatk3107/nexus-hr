@@ -5,11 +5,22 @@ import { apiFetch } from '@/lib/api-client';
 import { useToast } from '@/components/Providers';
 import type { RevenueEntryDTO } from '@/lib/services/revenue.service';
 
+/** Current wall-clock time 'HH:MM' in the given IANA timezone. */
+function nowInTimezone(timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date());
+}
+
 export function RevenueEntryForm({
   orgId,
   employeeId,
   defaultDateKey,
   todayKey,
+  timezone,
   entry,
   onSaved,
   onCancel,
@@ -18,12 +29,17 @@ export function RevenueEntryForm({
   employeeId: string;
   defaultDateKey: string;
   todayKey: string;
+  /** Org timezone, used to default the time to "now" for today's entries. */
+  timezone?: string;
   entry?: RevenueEntryDTO;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const { showToast } = useToast();
   const [dateKey, setDateKey] = useState(entry?.dateKey ?? defaultDateKey);
+  const [time, setTime] = useState(
+    entry ? entry.time ?? '' : defaultDateKey === todayKey && timezone ? nowInTimezone(timezone) : ''
+  );
   const [amount, setAmount] = useState(entry ? String(entry.amount) : '');
   const [remark, setRemark] = useState(entry?.remark ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -54,12 +70,12 @@ export function RevenueEntryForm({
       if (entry) {
         await apiFetch(`/api/orgs/${orgId}/revenue/${entry.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ dateKey, amount: value, remark }),
+          body: JSON.stringify({ dateKey, time: time || null, amount: value, remark }),
         });
       } else {
         await apiFetch(`/api/orgs/${orgId}/revenue`, {
           method: 'POST',
-          body: JSON.stringify({ employeeId, dateKey, amount: value, remark }),
+          body: JSON.stringify({ employeeId, dateKey, time: time || null, amount: value, remark }),
         });
       }
       showToast(entry ? 'Revenue updated' : 'Revenue added');
@@ -79,7 +95,7 @@ export function RevenueEntryForm({
       onSubmit={submit}
       className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2 text-xs"
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <label className="space-y-1">
           <span className="font-semibold text-slate-600">Date</span>
           <input
@@ -87,6 +103,15 @@ export function RevenueEntryForm({
             value={dateKey}
             max={todayKey}
             onChange={(e) => setDateKey(e.target.value)}
+            className={input}
+          />
+        </label>
+        <label className="space-y-1">
+          <span className="font-semibold text-slate-600">Time</span>
+          <input
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
             className={input}
           />
         </label>

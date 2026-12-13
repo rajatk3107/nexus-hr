@@ -451,6 +451,7 @@ export function EmployeeOverviewDrawer({
                   employeeId={data.employee.id}
                   month={data.month}
                   todayKey={getDateKeyInTimezone(org.timezone)}
+                  timezone={org.timezone}
                   symbol={org.symbol}
                   currency={org.currency}
                   canWrite={can(userRole, 'writeRevenue')}

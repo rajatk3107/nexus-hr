@@ -25,6 +25,7 @@ export const updateOrgPolicySchema = z.object({
   includeOvertime: z.boolean().optional(),
   overtimeMultiplier: z.number().min(0.5).max(10).optional(),
   punchButtonPlacement: z.enum(['BESIDE_NAME', 'INSIDE_EMPLOYEE']).optional(),
+  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
 });
 
 export const addMemberSchema = z.object({
