@@ -9,12 +9,14 @@ import {
   Clock4,
   Coffee,
   Radio,
+  IndianRupee,
   UserPlus,
   UserX,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { formatHM, formatHMS } from "@/lib/domain/attendance";
 import { formatMoney } from "@/lib/domain/salary";
+import { can } from "@/lib/permissions";
 import {
   computeLiveBreakSec,
   computeLiveWorkedSec,
@@ -111,6 +113,18 @@ export default function DashboardPage() {
       apiFetch<LiveFloorResponse>(`/api/orgs/${org.id}/live-floor`),
     refetchInterval: 12000,
     refetchOnWindowFocus: true,
+  });
+
+  const canSeeRevenue = can(membership.role, "readRevenue");
+  const todayKey = data?.todayKey;
+  const revenueToday = useQuery({
+    queryKey: ["revenue", org.id, "date", todayKey],
+    queryFn: () =>
+      apiFetch<{ entries: unknown[]; total: number }>(
+        `/api/orgs/${org.id}/revenue?date=${todayKey}`,
+      ),
+    enabled: canSeeRevenue && Boolean(todayKey),
+    refetchInterval: 30000,
   });
 
   const hasActiveTimers = Boolean(
@@ -296,6 +310,25 @@ export default function DashboardPage() {
             Target: {org.dailyTargetHours}h / day
           </div>
         </div>
+
+        {canSeeRevenue && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
+              <span>Revenue today</span>
+              <IndianRupee className="w-4 h-4 text-emerald-500" />
+            </div>
+            <div className="mt-2 text-2xl font-bold text-slate-900">
+              {formatMoney(
+                revenueToday.data?.total ?? 0,
+                org.symbol,
+                org.currency,
+              )}
+            </div>
+            <div className="mt-1 text-[11px] text-emerald-600 font-medium">
+              {revenueToday.data?.entries.length ?? 0} entries
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Split Grid: Live Floor Status + Weekly Chart & Payroll */}

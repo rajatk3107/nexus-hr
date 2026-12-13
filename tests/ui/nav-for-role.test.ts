@@ -5,14 +5,14 @@ const ids = (role: Parameters<typeof getNavForRole>[1], path = '/org/o/dashboard
   getNavForRole('o', role, path).items.map((i) => i.id);
 
 describe('getNavForRole', () => {
-  it('gives managers dashboard, people, attendance and the desk', () => {
-    expect(ids('MANAGER')).toEqual(['dashboard', 'people', 'attendance', 'desk']);
+  it('gives managers dashboard, people, attendance, history and the desk', () => {
+    expect(ids('MANAGER')).toEqual(['dashboard', 'people', 'attendance', 'history', 'desk']);
   });
 
   it('keeps managers in admin nav on the desk path', () => {
     const nav = getNavForRole('o', 'MANAGER', '/org/o/desk');
     expect(nav.mode).toBe('admin');
-    expect(nav.items.map((i) => i.id)).toEqual(['dashboard', 'people', 'attendance', 'desk']);
+    expect(nav.items.map((i) => i.id)).toEqual(['dashboard', 'people', 'attendance', 'history', 'desk']);
   });
 
   it('adds a Punch Desk item for HR and payroll admins', () => {

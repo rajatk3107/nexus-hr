@@ -11,6 +11,7 @@ import {
   CalendarClock,
   Clock,
   Fingerprint,
+  History,
   Loader2,
   Lock,
   LogOut,
@@ -160,6 +161,17 @@ export function getNavForRole(
     },
   ];
 
+  if (can(role, 'viewDayHistory')) {
+    const at = adminItems.findIndex((i) => i.id === 'attendance');
+    adminItems.splice(at + 1, 0, {
+      id: 'history',
+      href: `/org/${orgId}/history`,
+      label: 'Day history',
+      short: 'History',
+      icon: History,
+    });
+  }
+
   if (role === 'MANAGER') {
     // Managers only see the people they manage: no payroll page.
     return {
@@ -167,12 +179,12 @@ export function getNavForRole(
       items: [
         ...adminItems.filter((i) => i.id !== 'payroll'),
         {
-      id: 'desk',
-      href: `/org/${orgId}/desk`,
-      label: 'Punch Desk',
-      short: 'Desk',
-      icon: Fingerprint,
-    },
+          id: 'desk',
+          href: `/org/${orgId}/desk`,
+          label: 'Punch Desk',
+          short: 'Desk',
+          icon: Fingerprint,
+        },
       ],
     };
   }
@@ -224,6 +236,12 @@ function getPageHeaderMeta(
     return {
       title: 'Attendance & Availability',
       subtitle: `Worked vs Target, Unavailable/Break hours & Missing Punch corrections`,
+    };
+  }
+  if (pathname.endsWith('/history')) {
+    return {
+      title: 'Day history',
+      subtitle: `Who worked, for how long, and the revenue they brought in on any day`,
     };
   }
   if (pathname.endsWith('/payroll')) {

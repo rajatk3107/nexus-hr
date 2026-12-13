@@ -4,7 +4,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, X } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
-import { formatHM, formatHMS, formatTimeInTimezone } from '@/lib/domain/attendance';
+import { formatHM, formatHMS, formatTimeInTimezone, getDateKeyInTimezone } from '@/lib/domain/attendance';
 import { formatMoney, type SalaryResult } from '@/lib/domain/salary';
 import {
   computeLiveBreakSec,
@@ -16,6 +16,7 @@ import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { canRevealKyc } from '@/lib/kyc-roles';
 import { can } from '@/lib/permissions';
 import { useToast } from '@/components/Providers';
+import { EmployeeRevenueSection } from '@/components/revenue/EmployeeRevenueSection';
 import type { OrgSummary } from '@/hooks/useAuth';
 import type { OrgRole } from '@/models/OrganizationMembership';
 import type { EditableEmployee } from '@/components/modals/EmployeeSalaryModal';
@@ -385,6 +386,18 @@ export function EmployeeOverviewDrawer({
                   </div>
                 )}
               </div>
+
+              {can(userRole, 'readRevenue') && (
+                <EmployeeRevenueSection
+                  orgId={org.id}
+                  employeeId={data.employee.id}
+                  month={data.month}
+                  todayKey={getDateKeyInTimezone(org.timezone)}
+                  symbol={org.symbol}
+                  currency={org.currency}
+                  canWrite={can(userRole, 'writeRevenue')}
+                />
+              )}
 
               {/* KYC & Identity Documents */}
               <div>

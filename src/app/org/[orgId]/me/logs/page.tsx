@@ -9,6 +9,7 @@ import {
   computeLiveWorkedSec,
   useLiveTicker,
 } from '@/hooks/useLiveTicker';
+import { formatMoney } from '@/lib/domain/salary';
 import { useOrg } from '@/components/layout/OrgContext';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { QueryErrorState } from '@/components/ui/QueryErrorState';
@@ -94,6 +95,13 @@ export default function MeLogsPage() {
         </div>
       </div>
 
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
+        <div className="text-xs text-slate-500">Revenue this month</div>
+        <div className="text-lg font-bold text-slate-900">
+          {formatMoney(data.monthRevenue ?? 0, org.symbol, org.currency)}
+        </div>
+      </div>
+
       <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
         <h3 className="text-sm font-bold text-slate-900">
           Recent Daily Punch History ({data.month})
@@ -140,6 +148,10 @@ export default function MeLogsPage() {
                   <div className="text-right shrink-0">
                     <div className="font-bold text-slate-900">
                       {workedHrs.toFixed(1)}h worked
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Revenue{' '}
+                      {formatMoney(log.revenue ?? 0, org.symbol, org.currency)}
                     </div>
                     <div
                       className={`text-[11px] font-semibold ${

@@ -73,7 +73,9 @@ export interface MeAttendanceResponse {
     totalUnavailableSec: number;
     missingPunchFlag: boolean;
     correctionNote: string | null;
+    revenue?: number;
   }>;
+  monthRevenue?: number;
 }
 
 export default function MePunchPage() {
