@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import mongoose from 'mongoose';
 import { seedDatabase, type SeedResult } from '@/scripts/seed-data';
 import { RevenueEntry } from '@/models';
 import {
@@ -101,11 +102,14 @@ describe('revenue entries', () => {
   });
 
   it('lists by employee and month', async () => {
-    const res = await list(HR, `?employeeId=${seed.employees.aarav}&month=${today.slice(0, 7)}`);
+    const seeded = await RevenueEntry.find({ employeeId: seed.employees.aarav });
+    const month = seeded[0].dateKey.slice(0, 7);
+    const inMonth = seeded.filter((r) => r.dateKey.startsWith(month));
+    const res = await list(HR, `?employeeId=${seed.employees.aarav}&month=${month}`);
     expect(res.status).toBe(200);
     const { entries, total } = (await res.json()).data;
-    expect(entries.length).toBeGreaterThanOrEqual(2);
-    expect(total).toBe(entries.reduce((s: number, e: { amount: number }) => s + e.amount, 0));
+    expect(entries).toHaveLength(inMonth.length);
+    expect(total).toBe(inMonth.reduce((s, e) => s + e.amount, 0));
   });
 
   it('rejects list requests without a usable query', async () => {
@@ -193,30 +197,44 @@ describe('revenue entries', () => {
   });
 
   it('sumRevenueByEmployee groups and respects the employee filter', async () => {
-    const all = await sumRevenueByEmployee(seed.apexOrgId, { $gte: `${today.slice(0, 7)}-01`, $lte: `${today.slice(0, 7)}-31` }, null);
-    expect(all.get(seed.employees.aarav)?.count).toBeGreaterThanOrEqual(2);
+    const seeded = await RevenueEntry.find({ orgId: seed.apexOrgId });
+    const keys = seeded.map((r) => r.dateKey).sort();
+    const range = { $gte: keys[0], $lte: keys[keys.length - 1] };
+    const aaravTotal = seeded
+      .filter((r) => r.employeeId.toString() === seed.employees.aarav)
+      .reduce((s, r) => s + r.amount, 0);
+
+    const all = await sumRevenueByEmployee(seed.apexOrgId, range, null);
+    expect(all.get(seed.employees.aarav)).toMatchObject({ total: aaravTotal, count: 3 });
+    expect(all.has(seed.employees.priya)).toBe(true);
     expect(all.has(seed.employees.kabir)).toBe(false);
+
+    const only = await sumRevenueByEmployee(seed.apexOrgId, range, [
+      new mongoose.Types.ObjectId(seed.employees.aarav),
+    ]);
+    expect([...only.keys()]).toEqual([seed.employees.aarav]);
+
+    const none = await sumRevenueByEmployee(seed.apexOrgId, range, []);
+    expect(none.size).toBe(0);
+
+    const single = await sumRevenueByEmployee(seed.apexOrgId, keys[0], null);
+    expect(single.size).toBeGreaterThan(0);
   });
 
   it('me/attendance exposes revenue per day and the month total', async () => {
+    const all = await RevenueEntry.find({ employeeId: seed.employees.aarav });
+    const sample = all.find((r) => r.dateKey !== today)!;
+    const month = sample.dateKey.slice(0, 7);
+    const rows = all.filter((r) => r.dateKey.startsWith(month));
     const c = await loginAndGetCookies(AARAV);
     const res = await meAttendanceGET(
-      authedRequest(`${BASE}/${seed.apexOrgId}/me/attendance`, c),
+      authedRequest(`${BASE}/${seed.apexOrgId}/me/attendance?month=${month}`, c),
       orgParams({ orgId: seed.apexOrgId })
     );
     const data = (await res.json()).data;
-    const month = today.slice(0, 7);
-    const rows = await RevenueEntry.find({
-      employeeId: seed.employees.aarav,
-      dateKey: { $gte: `${month}-01`, $lte: `${month}-31` },
-    });
-    const expected = rows.reduce((s, r) => s + r.amount, 0);
-    expect(expected).toBeGreaterThan(0);
-    expect(data.monthRevenue).toBe(expected);
-    const withRevenue = data.dailyLogs.filter((l: { revenue: number }) => l.revenue > 0);
-    expect(withRevenue.length).toBeGreaterThan(0);
+    expect(data.month).toBe(month);
+    expect(data.monthRevenue).toBe(rows.reduce((s, r) => s + r.amount, 0));
     for (const l of data.dailyLogs) expect(typeof l.revenue).toBe('number');
-    const sample = rows.find((r) => r.dateKey !== today)!;
     const log = data.dailyLogs.find((l: { dateKey: string }) => l.dateKey === sample.dateKey);
     expect(log.revenue).toBe(
       rows.filter((r) => r.dateKey === sample.dateKey).reduce((s, r) => s + r.amount, 0)
