@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calendar, Download } from 'lucide-react';
+import { AlertTriangle, Calendar, Download, Upload } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
 import { formatHM, getDateKeyInTimezone } from '@/lib/domain/attendance';
@@ -21,6 +21,7 @@ import {
   EmployeeSalaryModal,
   type EditableEmployee,
 } from '@/components/modals/EmployeeSalaryModal';
+import { UploadHistoryModal } from '@/components/modals/UploadHistoryModal';
 import {
   MissingPunchModal,
   type MissingPunchTarget,
@@ -73,6 +74,7 @@ export default function AttendancePage() {
   const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [missingTarget, setMissingTarget] = useState<MissingPunchTarget | null>(
     null
   );
@@ -93,6 +95,7 @@ export default function AttendancePage() {
   );
   const nowMs = useLiveTicker(hasActive);
 
+  const canUpload = can(membership.role, 'uploadHistory');
   const canResolveMissing = can(membership.role, 'correctAttendance');
 
   async function handleExportCsv() {
@@ -112,6 +115,8 @@ export default function AttendancePage() {
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ['org', org.id] });
+    qc.invalidateQueries({ queryKey: ['day-history', org.id] });
+    qc.invalidateQueries({ queryKey: ['revenue', org.id] });
   }
 
   return (
@@ -137,6 +142,15 @@ export default function AttendancePage() {
               className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold text-indigo-700"
             />
           </div>
+          {canUpload && (
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+            >
+              <Upload className="w-3.5 h-3.5" /> Upload history
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportCsv}
@@ -326,6 +340,12 @@ export default function AttendancePage() {
         onSaved={refreshAll}
       />
 
+      <UploadHistoryModal
+        open={uploadOpen}
+        orgId={org.id}
+        onClose={() => setUploadOpen(false)}
+        onImported={refreshAll}
+      />
       <MissingPunchModal
         open={Boolean(missingTarget)}
         orgId={org.id}

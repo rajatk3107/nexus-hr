@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, ChevronDown, ChevronRight } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, Upload } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
 import {
@@ -20,6 +20,7 @@ import { QueryErrorState } from '@/components/ui/QueryErrorState';
 import { PageShimmerSkeleton } from '@/components/ui/Skeleton';
 import { RevenueEntryForm } from '@/components/revenue/RevenueEntryForm';
 import { RevenueList } from '@/components/revenue/RevenueList';
+import { UploadHistoryModal } from '@/components/modals/UploadHistoryModal';
 import {
   MissingPunchModal,
   type MissingPunchTarget,
@@ -74,6 +75,8 @@ function HistoryContent() {
   const canCorrect = can(membership.role, 'correctAttendance');
   const canReadRevenue = can(membership.role, 'readRevenue');
 
+  const canUpload = can(membership.role, 'uploadHistory');
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [form, setForm] = useState<{
@@ -179,7 +182,16 @@ function HistoryContent() {
             {canReadRevenue ? ` · ${money(data.totals.revenue)} revenue` : ''}
           </p>
         </div>
-        <div className="relative">
+        <div className="relative flex items-center gap-2 flex-wrap">
+          {canUpload && (
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-xl"
+            >
+              <Upload className="w-3.5 h-3.5" /> Upload history
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
@@ -379,6 +391,12 @@ function HistoryContent() {
         </table>
       </div>
 
+      <UploadHistoryModal
+        open={uploadOpen}
+        orgId={org.id}
+        onClose={() => setUploadOpen(false)}
+        onImported={refreshAll}
+      />
       <MissingPunchModal
         open={missingTarget !== null}
         orgId={org.id}
