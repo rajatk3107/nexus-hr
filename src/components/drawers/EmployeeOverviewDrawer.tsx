@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogIn, LogOut, X } from 'lucide-react';
+import { ExternalLink, LogIn, LogOut, X } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
 import { formatHMS } from '@/lib/domain/attendance';
 import {
@@ -258,6 +259,13 @@ export function EmployeeOverviewDrawer({
                       Edit
                     </button>
                   )}
+                  <Link
+                    href={`/org/${org.id}/people/${data.employee.id}`}
+                    onClick={onClose}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <ExternalLink aria-hidden="true" className="w-3 h-3" /> Full page
+                  </Link>
                 </div>
               </div>
 

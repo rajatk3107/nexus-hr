@@ -5,7 +5,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Providers } from '@/components/Providers';
 import { OrgProvider } from '@/components/layout/OrgContext';
-import OrgsPage from '@/app/org/[orgId]/orgs/page';
+import PeoplePage from '@/app/org/[orgId]/people/page';
 import type { AuthMembership, OrgSummary } from '@/hooks/useAuth';
 
 const org = {
@@ -19,7 +19,8 @@ function setup() {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), init });
-      const data = String(url).endsWith('/members')
+      const u = String(url);
+      const data = u.endsWith('/members')
         ? init?.method === 'POST'
           ? { createdNewAccount: true, member: {} }
           : {
@@ -28,7 +29,11 @@ function setup() {
                 { id: 'm2', userId: 'u2', name: 'Kiran Rao', email: 'kiran@x.in', role: 'SUPER_ADMIN', isPrimaryAdmin: false, status: 'ACTIVE' },
               ],
             }
-        : {};
+        : u.endsWith('/employees')
+          ? { employees: [] }
+          : u.endsWith('/managers')
+            ? { managers: [] }
+            : {};
       return new Response(JSON.stringify({ data, error: null }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -47,7 +52,7 @@ function setup() {
           switchOrg: () => {},
         }}
       >
-        <OrgsPage />
+        <PeoplePage />
       </OrgProvider>
     </Providers>
   );
@@ -59,6 +64,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Add team member', () => {
   it('tags only the person who signed the org up as Owner, and they cannot be removed', async () => {
     setup();
+    await userEvent.click(await screen.findByRole('button', { name: /team members & logins/i }));
     expect(await screen.findByText('Rohan Mehta')).toBeTruthy();
     expect(screen.getAllByText('Owner')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Remove Rohan Mehta' })).toBeNull();
@@ -67,6 +73,7 @@ describe('Add team member', () => {
 
   it('has one add button and a role list covering every role', async () => {
     setup();
+    await userEvent.click(await screen.findByRole('button', { name: /team members & logins/i }));
     expect(screen.queryByRole('button', { name: /\+ punch desk/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /\+ manager/i })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /add team member/i }));
@@ -89,6 +96,7 @@ describe('Add team member', () => {
   it('adding an employee sends their code, job title and department', async () => {
     const calls = setup();
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /team members & logins/i }));
     await user.click(screen.getByRole('button', { name: /add team member/i }));
     await user.type(screen.getByLabelText(/full name/i), 'Riya Sen');
     await user.type(screen.getByLabelText(/^email/i), 'riya@x.in');

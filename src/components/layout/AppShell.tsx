@@ -11,7 +11,6 @@ import {
   CalendarClock,
   Clock,
   Fingerprint,
-  History,
   Loader2,
   Lock,
   LogOut,
@@ -52,6 +51,7 @@ interface NavItem {
   id: string;
   href: string;
   label: string;
+  desc: string;
   short: string;
   icon: React.ComponentType<{ className?: string }>;
 }
@@ -71,8 +71,9 @@ export function getNavForRole(
         {
           id: 'desk',
           href: `/org/${orgId}/desk`,
-          label: 'Punch Desk',
-          short: 'Desk',
+          label: 'Time Clock Kiosk',
+          desc: 'Clock staff in or out',
+          short: 'Clock',
           icon: Fingerprint,
         },
       ],
@@ -86,22 +87,25 @@ export function getNavForRole(
         {
           id: 'emp-punch',
           href: `/org/${orgId}/me/punch`,
-          label: 'Punch In / Out',
-          short: 'Punch',
+          label: 'Clock In / Out',
+          desc: 'Start or end work',
+          short: 'Clock',
           icon: Fingerprint,
         },
         {
           id: 'emp-logs',
           href: `/org/${orgId}/me/logs`,
-          label: 'My Hours & Logs',
-          short: 'Hours',
+          label: 'My Work Days',
+          desc: 'Daily hours log',
+          short: 'Days',
           icon: CalendarClock,
         },
         {
           id: 'emp-salary',
           href: `/org/${orgId}/me/salary`,
-          label: 'My Salary & Tax',
-          short: 'Salary',
+          label: 'My Pay & Slip',
+          desc: 'Salary & PDF slip',
+          short: 'Pay',
           icon: Receipt,
         },
       ],
@@ -115,15 +119,17 @@ export function getNavForRole(
         {
           id: 'dashboard',
           href: `/org/${orgId}/dashboard`,
-          label: 'Live Floor',
-          short: 'Home',
+          label: "Today's Overview",
+          desc: 'Who is in now',
+          short: 'Today',
           icon: Activity,
         },
         {
           id: 'desk',
           href: `/org/${orgId}/desk`,
-          label: 'Punch Desk',
-          short: 'Desk',
+          label: 'Time Clock Kiosk',
+          desc: 'Clock staff in/out',
+          short: 'Clock',
           icon: Fingerprint,
         },
       ],
@@ -134,46 +140,39 @@ export function getNavForRole(
     {
       id: 'dashboard',
       href: `/org/${orgId}/dashboard`,
-      label: 'Live Floor',
-      short: 'Home',
+      label: "Today's Overview",
+      desc: 'Who is in now',
+      short: 'Today',
       icon: Activity,
     },
     {
       id: 'people',
       href: `/org/${orgId}/people`,
-      label: 'Employees',
-      short: 'People',
+      label: 'Team & Docs',
+      desc: 'Staff list & KYC',
+      short: 'Team',
       icon: Users,
     },
     {
       id: 'attendance',
       href: `/org/${orgId}/attendance`,
-      label: 'Attendance',
+      label: 'Attendance & Sales',
+      desc: 'Daily & monthly hours',
       short: 'Hours',
       icon: Clock,
     },
     {
       id: 'payroll',
       href: `/org/${orgId}/payroll`,
-      label: 'Salary & Tax',
-      short: 'Payroll',
+      label: 'Pay & Payslips',
+      desc: 'Calculate salary & PDF',
+      short: 'Pay',
       icon: Wallet,
     },
   ];
 
-  if (can(role, 'viewDayHistory')) {
-    const at = adminItems.findIndex((i) => i.id === 'attendance');
-    adminItems.splice(at + 1, 0, {
-      id: 'history',
-      href: `/org/${orgId}/history`,
-      label: 'Day history',
-      short: 'History',
-      icon: History,
-    });
-  }
-
   if (role === 'MANAGER') {
-    // Managers only see the people they manage: no payroll page.
+    // Managers only see the people they manage: no payroll or company settings.
     return {
       mode: 'admin',
       items: [
@@ -181,8 +180,9 @@ export function getNavForRole(
         {
           id: 'desk',
           href: `/org/${orgId}/desk`,
-          label: 'Punch Desk',
-          short: 'Desk',
+          label: 'Time Clock Kiosk',
+          desc: 'Clock staff in/out',
+          short: 'Clock',
           icon: Fingerprint,
         },
       ],
@@ -193,8 +193,9 @@ export function getNavForRole(
     adminItems.push({
       id: 'desk',
       href: `/org/${orgId}/desk`,
-      label: 'Punch Desk',
-      short: 'Desk',
+      label: 'Time Clock Kiosk',
+      desc: 'Clock staff in/out',
+      short: 'Clock',
       icon: Fingerprint,
     });
   }
@@ -203,8 +204,9 @@ export function getNavForRole(
     adminItems.push({
       id: 'orgs',
       href: `/org/${orgId}/orgs`,
-      label: 'Orgs & Admins',
-      short: 'Orgs',
+      label: 'Company Settings',
+      desc: 'Hours, team logins',
+      short: 'Settings',
       icon: Building2,
     });
   }
@@ -222,62 +224,62 @@ function getPageHeaderMeta(
 ) {
   if (pathname.endsWith('/dashboard')) {
     return {
-      title: 'Live Floor & Overview',
-      subtitle: `${orgName} · Target ${orgDaily}h/day (${orgMonthly}h/mo)`,
+      title: "Today's Overview",
+      subtitle: `${orgName} · ${orgDaily}h normal day (${orgMonthly}h/month)`,
     };
   }
   if (pathname.endsWith('/people')) {
     return {
-      title: 'Employee Directory',
-      subtitle: `Manage workforce, live status & salary structures in ${orgName}`,
+      title: 'Team & Docs',
+      subtitle: `Everyone at ${orgName} — profiles, managers, pay & ID cards`,
     };
   }
-  if (pathname.endsWith('/attendance')) {
+  if (/\/people\/[^/]+$/.test(pathname)) {
     return {
-      title: 'Attendance & Availability',
-      subtitle: `Worked vs Target, Unavailable/Break hours & Missing Punch corrections`,
+      title: 'Team Member Details',
+      subtitle: `Hours, breaks, sales, monthly pay & ID cards`,
     };
   }
-  if (pathname.endsWith('/history')) {
+  if (pathname.endsWith('/attendance') || pathname.endsWith('/history')) {
     return {
-      title: 'Day history',
-      subtitle: `Who worked, for how long, and the revenue they brought in on any day`,
+      title: 'Attendance & Sales',
+      subtitle: `Check any single day, log sales, or review full monthly totals`,
     };
   }
   if (pathname.endsWith('/payroll')) {
     return {
-      title: 'Salary Structures & Taxation',
-      subtitle: `Custom earnings, tax regimes, PDF payslips & monthly net (${currency})`,
+      title: 'Pay & Payslips',
+      subtitle: `Calculate monthly pay, include extra hours & download PDF slips (${currency})`,
     };
   }
   if (pathname.endsWith('/orgs')) {
     return {
-      title: 'Organizations & Admins',
-      subtitle: `Manage workspaces, Admins, Punch Operators & hour policies`,
+      title: 'Company Settings',
+      subtitle: `Working hours, team logins, front desk options & companies`,
     };
   }
   if (pathname.endsWith('/me/punch')) {
     return {
-      title: 'Employee Punch Portal',
+      title: 'Clock In / Out',
       subtitle: `${userName} · ${orgName}`,
     };
   }
   if (pathname.endsWith('/me/logs')) {
     return {
-      title: 'My Hours & Availability',
-      subtitle: `Monthly target ${orgMonthly}h · Daily ${orgDaily}h`,
+      title: 'My Work Days',
+      subtitle: `Normal day ${orgDaily}h · Monthly goal ${orgMonthly}h`,
     };
   }
   if (pathname.endsWith('/me/salary')) {
     return {
-      title: 'My Salary & Tax Breakdown',
+      title: 'My Pay & Slip',
       subtitle: `${orgName} · ${currency}`,
     };
   }
   if (pathname.endsWith('/desk')) {
     return {
-      title: 'Punch Desk Kiosk',
-      subtitle: `${orgName} · Today-Only Attendance Station`,
+      title: 'Time Clock Kiosk',
+      subtitle: `${orgName} · Today-Only Front Desk Station`,
     };
   }
   return { title: 'NexusHR', subtitle: orgName };
@@ -453,7 +455,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </a>
-      <div className="h-dvh w-full bg-slate-50 flex overflow-hidden">
+      <div className="h-dvh w-full bg-[#F6F7F9] flex overflow-hidden">
         {/* Mobile/Tablet Drawer Backdrop (Escape also closes the drawer) */}
         {drawerOpen && (
           <div
@@ -508,15 +510,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Organization Context (Switcher for Admin, Locked Badge for Punch Desk) */}
           <div className="p-3.5 border-b border-slate-100">
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5 px-1">
-              Organization
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1.5 px-1">
+              Company
             </label>
             {isRestrictedDesk ? (
               <div className="space-y-2">
-                <div className="px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 truncate">
+                <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 truncate">
                   {org.name}
                 </div>
-                <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-center gap-1.5">
+                <div className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>Restricted Role: Punch In / Out Only</span>
                 </div>
@@ -527,7 +529,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-label="Organization switcher"
                   value={org.id}
                   onChange={(e) => switchOrg(e.target.value)}
-                  className="w-full text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="w-full min-h-[40px] text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   {me.memberships
                     .filter((m) => m.role !== 'PUNCH_OPERATOR')
@@ -544,14 +546,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       setDrawerOpen(false);
                       setCreateOrgOpen(true);
                     }}
-                    className="mt-2 w-full text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg py-1.5 px-2 flex items-center justify-center gap-1.5 transition border border-dashed border-indigo-200"
+                    className="mt-2 w-full text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-xl py-2 px-2 flex items-center justify-center gap-1.5 transition border border-dashed border-indigo-200"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Create New Organization
+                    <Plus className="w-3.5 h-3.5" /> Add Another Company
                   </button>
                 )}
               </>
             ) : (
-              <div className="px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 truncate">
+              <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 truncate">
                 {org.name} ({org.currency})
               </div>
             )}
@@ -561,7 +563,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav className="flex-1 overflow-y-auto p-3 space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href;
+              const active =
+                pathname === item.href ||
+                (item.id === 'people' && pathname.startsWith(`/org/${org.id}/people/`)) ||
+                (item.id === 'attendance' && pathname.startsWith(`/org/${org.id}/history`));
               const pendingTarget = nav.pendingHref === item.href;
               return (
                 <Link
@@ -573,23 +578,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition',
+                    'w-full flex items-start gap-3 px-3 py-2.5 rounded-xl transition',
                     active || pendingTarget
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-indigo-50 text-indigo-700'
+                      : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                   )}
                 >
                   <Icon
                     className={cn(
-                      'w-4 h-4',
+                      'w-4 h-4 mt-0.5 shrink-0',
                       active || pendingTarget ? 'text-indigo-600' : 'text-slate-400'
                     )}
                   />
-                  <span>{item.label}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className={cn('text-sm leading-tight', active || pendingTarget ? 'font-bold' : 'font-semibold')}>
+                      {item.label}
+                    </div>
+                    <div className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                      {item.desc}
+                    </div>
+                  </div>
                   {pendingTarget ? (
                     <Loader2
                       aria-hidden="true"
-                      className="w-3.5 h-3.5 animate-spin text-indigo-600 ml-auto shrink-0"
+                      className="w-3.5 h-3.5 animate-spin text-indigo-600 ml-auto mt-1 shrink-0"
                     />
                   ) : (
                     <LinkPendingSpinner />
@@ -598,6 +610,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
 
+            {mode === 'admin' && (
+              <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 leading-relaxed">
+                <strong className="text-slate-900">Tip:</strong> Click any person&apos;s name anywhere to see their hours, sales, pay &amp; ID cards.
+              </div>
+            )}
           </nav>
 
           {/* Active Role Footer + Logout */}
@@ -651,10 +668,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Menu aria-hidden="true" className="w-5 h-5" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                   {headerMeta.title}
                 </h1>
-                <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                <p className="text-xs text-slate-500 truncate">
                   {headerMeta.subtitle}
                 </p>
               </div>

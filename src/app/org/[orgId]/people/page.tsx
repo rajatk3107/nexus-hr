@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, UserPlus, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
@@ -28,6 +29,7 @@ import {
 import { ManagerSelect } from '@/components/managers/ManagerSelect';
 import { ManagersPanel } from '@/components/managers/ManagersPanel';
 import type { ManagerOption } from '@/components/managers/types';
+import { TeamLoginsPanel } from '@/components/team/TeamLoginsPanel';
 
 interface EmployeeListItem extends EditableEmployee {
   avatarInitials: string;
@@ -76,6 +78,7 @@ export default function PeoplePage() {
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<EditableEmployee | null>(null);
   const [managersOpen, setManagersOpen] = useState(false);
+  const [peopleTab, setPeopleTab] = useState<'roster' | 'logins'>('roster');
   const [missingTarget, setMissingTarget] = useState<MissingPunchTarget | null>(
     null
   );
@@ -131,6 +134,7 @@ export default function PeoplePage() {
     can(membership.role, 'assignManager') ||
     can(membership.role, 'viewPayrollPage');
   const canAssignManager = can(membership.role, 'assignManager');
+  const canManageMembers = can(membership.role, 'manageMembers');
 
   const { data: managersData } = useQuery({
     queryKey: ['org', org.id, 'managers'],
@@ -168,7 +172,38 @@ export default function PeoplePage() {
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
+      {canManageMembers && (
+        <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1">
+          <button
+            type="button"
+            onClick={() => setPeopleTab('roster')}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+              peopleTab === 'roster'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Staff Profiles &amp; KYC
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeopleTab('logins')}
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+              peopleTab === 'logins'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Team Members &amp; Logins
+          </button>
+        </div>
+      )}
+
+      {canManageMembers && peopleTab === 'logins' ? (
+        <TeamLoginsPanel orgId={org.id} orgName={org.name} />
+      ) : (
+        <>
+          {/* Controls */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           <div className="relative flex-1 min-w-[180px]">
@@ -190,10 +225,10 @@ export default function PeoplePage() {
             aria-label="Filter by status"
             className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <option value="all">All Status</option>
-            <option value="working">Working Now</option>
-            <option value="break">On Break</option>
-            <option value="out">Clocked Out</option>
+            <option value="all">Everyone</option>
+            <option value="working">At work now</option>
+            <option value="break">On a break</option>
+            <option value="out">Not in yet</option>
           </select>
           <select
             value={deptFilter}
@@ -241,9 +276,9 @@ export default function PeoplePage() {
                 setEditingEmp(null);
                 setEmpModalOpen(true);
               }}
-              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add Employee
+              <UserPlus aria-hidden="true" className="w-3.5 h-3.5" /> Add a person
             </button>
           )}
         </div>
@@ -278,13 +313,13 @@ export default function PeoplePage() {
           <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Employee</th>
-                  {showManager && <th className="py-3 px-4">Manager</th>}
-                  <th className="py-3 px-4">Live Status</th>
-                  <th className="py-3 px-4">Today / Month</th>
-                  <th className="py-3 px-4">Gross / Net Salary</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <th className="py-3.5 px-4">Person</th>
+                  {showManager && <th className="py-3.5 px-4">Manager</th>}
+                  <th className="py-3.5 px-4">Right now</th>
+                  <th className="py-3.5 px-4">Hours (Today / Month)</th>
+                  <th className="py-3.5 px-4">Monthly Pay</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -300,27 +335,26 @@ export default function PeoplePage() {
 
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 transition">
-                      <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={() => setDrawerEmpId(emp.id)}
-                          className="flex items-center gap-3 text-left rounded-lg min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      <td className="py-3.5 px-4">
+                        <Link
+                          href={`/org/${org.id}/people/${emp.id}`}
+                          className="flex items-center gap-3 text-left rounded-lg min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 group"
                         >
                           <div
                             aria-hidden="true"
-                            className={`w-9 h-9 rounded-full ${emp.avatarColor} font-bold flex items-center justify-center shrink-0`}
+                            className={`w-10 h-10 rounded-full ${emp.avatarColor} font-bold flex items-center justify-center shrink-0`}
                           >
                             {emp.avatarInitials}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">
+                            <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 truncate">
                               {emp.name}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-xs text-slate-500">
                               {emp.roleTitle} · {emp.code}
                             </div>
                           </div>
-                        </button>
+                        </Link>
                       </td>
                       {showManager && (
                         <td className="py-3 px-4 text-slate-600">
@@ -366,15 +400,14 @@ export default function PeoplePage() {
                           · Tax {emp.computedSalary.effectiveTaxRate.toFixed(1)}%
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setDrawerEmpId(emp.id)}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                          <Link
+                            href={`/org/${org.id}/people/${emp.id}`}
+                            className="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
                           >
-                            Overview
-                          </button>
+                            Open
+                          </Link>
                           {canEdit && (
                             <button
                               type="button"
@@ -382,7 +415,7 @@ export default function PeoplePage() {
                                 setEditingEmp(emp);
                                 setEmpModalOpen(true);
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold"
                             >
                               {editLabel}
                             </button>
@@ -467,13 +500,12 @@ export default function PeoplePage() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDrawerEmpId(emp.id)}
-                      className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                    <Link
+                      href={`/org/${org.id}/people/${emp.id}`}
+                      className="flex-1 min-h-[40px] flex items-center justify-center py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold"
                     >
-                      View Overview
-                    </button>
+                      Open Profile
+                    </Link>
                     {canEdit && (
                       <button
                         type="button"
@@ -481,7 +513,7 @@ export default function PeoplePage() {
                           setEditingEmp(emp);
                           setEmpModalOpen(true);
                         }}
-                        className="flex-1 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold"
+                        className="flex-1 min-h-[40px] py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold"
                       >
                         {editLabel}
                       </button>
@@ -491,6 +523,8 @@ export default function PeoplePage() {
               );
             })}
           </div>
+        </>
+      )}
         </>
       )}
 

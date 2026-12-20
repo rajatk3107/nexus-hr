@@ -1,12 +1,14 @@
 'use client';
 
 import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, ChevronDown, ChevronRight, Upload } from 'lucide-react';
+import { Calendar, CalendarDays, ChevronDown, ChevronRight, Clock, Upload } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
 import {
+  addDaysToDateKey,
   formatHM,
   formatTimeInTimezone,
   getDateKeyInTimezone,
@@ -160,37 +162,70 @@ function HistoryContent() {
     });
   }
 
+  const prevDate = addDaysToDateKey(date, -1);
+  const nextDate = addDaysToDateKey(date, 1);
+
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900">{data.dateKey}</h2>
-          <p className="text-xs text-slate-500">
-            Present {data.totals.present} of {data.totals.activeEmployees} ·{' '}
-            {formatHM(data.totals.workedSec)} worked
-            {canReadRevenue ? ` · ${money(data.totals.revenue)} revenue` : ''}
-          </p>
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-2">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <Link
+              href={`/org/${org.id}/attendance`}
+              className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <Clock className="w-3.5 h-3.5" /> Full Month Totals
+            </Link>
+            <span className="px-3 py-1.5 rounded-lg bg-white text-indigo-700 shadow-xs text-xs font-bold inline-flex items-center gap-1.5">
+              <CalendarDays className="w-3.5 h-3.5" /> Single Day &amp; Sales
+            </span>
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {data.dateKey === todayKey ? `Today (${data.dateKey})` : data.dateKey}
+            </h2>
+            <p className="text-xs text-slate-500">
+              {data.totals.present} of {data.totals.activeEmployees} came to work ·{' '}
+              {formatHM(data.totals.workedSec)} worked
+              {canReadRevenue ? ` · ${money(data.totals.revenue)} sales` : ''}
+            </p>
+          </div>
         </div>
         <div className="relative flex items-center gap-2 flex-wrap">
-          {canUpload && (
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-xl"
-            >
-              <Upload className="w-3.5 h-3.5" /> Upload history
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setDate(prevDate)}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+          >
+            &lsaquo; Day before
+          </button>
+          <button
+            type="button"
+            disabled={nextDate > todayKey}
+            onClick={() => setDate(nextDate)}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700"
+          >
+            Day after &rsaquo;
+          </button>
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
             aria-expanded={calOpen}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100"
+            className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100"
           >
-            <Calendar className="w-3.5 h-3.5" /> Change date
+            <Calendar className="w-3.5 h-3.5" /> Pick date
           </button>
+          {canUpload && (
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-xl"
+            >
+              <Upload className="w-3.5 h-3.5" /> Upload old records
+            </button>
+          )}
           {calOpen && (
-            <div className="absolute right-0 mt-2 z-20">
+            <div className="absolute right-0 top-full mt-2 z-20">
               <MonthCalendar value={date} maxDateKey={todayKey} onChange={setDate} />
             </div>
           )}
@@ -200,15 +235,15 @@ function HistoryContent() {
       <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="text-left text-slate-500 border-b border-slate-100">
-              <th className="p-3 w-8" />
-              <th className="p-3 font-semibold">Employee</th>
-              <th className="p-3 font-semibold">First in</th>
-              <th className="p-3 font-semibold">Last out</th>
-              <th className="p-3 font-semibold">Hours</th>
-              <th className="p-3 font-semibold">Punches</th>
-              <th className="p-3 font-semibold">Revenue</th>
-              <th className="p-3 font-semibold">Status</th>
+            <tr className="text-left text-slate-600 bg-slate-50 border-b border-slate-200">
+              <th className="p-3.5 w-8" />
+              <th className="p-3.5 font-semibold">Person</th>
+              <th className="p-3.5 font-semibold">Came in</th>
+              <th className="p-3.5 font-semibold">Left</th>
+              <th className="p-3.5 font-semibold">Hours</th>
+              <th className="p-3.5 font-semibold">Punches</th>
+              <th className="p-3.5 font-semibold">Sales</th>
+              <th className="p-3.5 font-semibold">Status</th>
             </tr>
           </thead>
           <tbody>

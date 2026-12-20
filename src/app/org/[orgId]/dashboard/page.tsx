@@ -97,8 +97,10 @@ interface LiveFloorResponse {
 }
 
 export default function DashboardPage() {
-  const { org, membership } = useOrg();
+  const { org, membership, user } = useOrg();
   const qc = useQueryClient();
+  const firstName = user.name.split(/\s+/)[0] || user.name;
+  const canPunchOthers = can(membership.role, "punchOthers");
 
   const [drawerEmpId, setDrawerEmpId] = useState<string | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -173,20 +175,22 @@ export default function DashboardPage() {
     <div className="space-y-5">
       {/* Missing Punch-Out Alert Banner */}
       {data.missingPunchAlerts.length > 0 && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-sm font-bold text-rose-900">
-                {data.missingPunchAlerts.length} Missing Punch-Out Alert
-                {data.missingPunchAlerts.length > 1 ? "s" : ""}
+            <div className="space-y-0.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-rose-700">
+                {data.missingPunchAlerts.length} thing{data.missingPunchAlerts.length > 1 ? "s" : ""} need{data.missingPunchAlerts.length === 1 ? "s" : ""} your attention
               </div>
-              <div className="text-xs text-rose-700">
+              <div className="text-sm font-bold text-rose-950">
                 {data.missingPunchAlerts
-                  .map((a) => `${a.employeeName} (${a.dateKey})`)
+                  .map((a) => `${a.employeeName} forgot to punch out (${a.dateKey})`)
                   .join(", ")}
+              </div>
+              <div className="text-xs text-rose-800">
+                Those hours won&apos;t count towards monthly pay until you add the leaving time.
               </div>
             </div>
           </div>
@@ -203,33 +207,41 @@ export default function DashboardPage() {
                   inAt: first.inAt,
                 });
               }}
-              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shrink-0 transition"
             >
-              Resolve Now
+              Add the leaving time
             </button>
           )}
         </div>
       )}
 
-      {/* Top Action Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+      {/* Top Friendly Action Banner */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
             <Radio className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-sm font-bold text-slate-900">
-              {data.summary.workingCount} of {data.summary.totalEmployees}{" "}
-              employees working right now
+            <div className="text-sm sm:text-base font-bold text-slate-900">
+              Hello, {firstName} — {data.summary.workingCount} of {data.summary.totalEmployees}{" "}
+              at work right now
             </div>
-            <div className="text-xs text-slate-500">
-              {data.summary.breakCount} on break / stepped out ·{" "}
-              {data.summary.outCount} not clocked in · Total unavailable today:{" "}
+            <div className="text-xs text-slate-500 mt-0.5">
+              {data.summary.breakCount} on a break ·{" "}
+              {data.summary.outCount} not in yet · Total break time today:{" "}
               {formatHM(totalUnavailableTodaySec)}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {canPunchOthers && (
+            <Link
+              href={`/org/${org.id}/desk`}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm"
+            >
+              Punch someone in or out
+            </Link>
+          )}
           {canAddEmployee && (
             <button
               type="button"
@@ -237,119 +249,118 @@ export default function DashboardPage() {
                 setEditingEmp(null);
                 setEmpModalOpen(true);
               }}
-              className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm"
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
             >
-              <UserPlus className="w-3.5 h-3.5" /> Add Employee
+              <UserPlus className="w-3.5 h-3.5" /> Add a person
             </button>
           )}
           <Link
             href={`/org/${org.id}/attendance`}
-            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
           >
-            Attendance Logs
+            Attendance &amp; Sales
           </Link>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Working Now</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 live-dot" />
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span>At work now</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 live-dot" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
             {data.summary.workingCount}
           </div>
-          <div className="mt-1 text-[11px] text-emerald-600 font-medium">
+          <div className="mt-1 text-xs text-emerald-700 font-medium">
             {data.summary.totalEmployees
               ? Math.round(
                   (data.summary.workingCount / data.summary.totalEmployees) *
                     100,
                 )
               : 0}
-            % active on floor
+            % of team active
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>On Break / Away</span>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span>On a break</span>
             <Coffee className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
             {data.summary.breakCount}
           </div>
-          <div className="mt-1 text-[11px] text-amber-600 font-medium">
-            {formatHM(totalUnavailableTodaySec)} unavailable
+          <div className="mt-1 text-xs text-amber-700 font-medium">
+            {formatHM(totalUnavailableTodaySec)} breaks today
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Not Clocked In</span>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span>Not in yet</span>
             <UserX className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
             {data.summary.outCount}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 font-medium">
-            Out of {data.summary.totalEmployees} staff
+          <div className="mt-1 text-xs text-slate-500 font-medium">
+            Out of {data.summary.totalEmployees} people
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>Avg Worked Today</span>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span>Avg worked today</span>
             <Clock4 className="w-4 h-4 text-indigo-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
             {avgWorkedHrs.toFixed(1)}h
           </div>
-          <div className="mt-1 text-[11px] text-indigo-600 font-medium">
-            Target: {org.dailyTargetHours}h / day
+          <div className="mt-1 text-xs text-indigo-600 font-medium">
+            Normal day: {org.dailyTargetHours}h
           </div>
         </div>
 
         {canSeeRevenue && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Revenue today</span>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+              <span>Sales today</span>
               <IndianRupee className="w-4 h-4 text-emerald-500" />
             </div>
-            <div className="mt-2 text-2xl font-bold text-slate-900">
+            <div className="mt-2 text-2xl sm:text-3xl font-bold text-slate-900">
               {formatMoney(
                 revenueToday.data?.total ?? 0,
                 org.symbol,
                 org.currency,
               )}
             </div>
-            <div className="mt-1 text-[11px] text-emerald-600 font-medium">
-              {revenueToday.data?.entries.length ?? 0} entries
+            <div className="mt-1 text-xs text-emerald-700 font-medium">
+              {revenueToday.data?.entries.length ?? 0} entries logged
             </div>
           </div>
         )}
       </div>
 
-      {/* Split Grid: Live Floor Status + Weekly Chart & Payroll */}
+      {/* Split Grid: Everyone Today + Weekly Chart & Pay Snapshot */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
-        {/* Live Floor List */}
+        {/* Everyone Today List */}
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Live Employee Floor
+              <h2 className="text-base font-bold text-slate-900">
+                Everyone today
               </h2>
-              <p className="text-[11px] text-slate-500">
-                Tap any employee for full monthly hours, breaks &amp; punch
-                timeline
+              <p className="text-xs text-slate-500">
+                Click any person to see their whole day, breaks, sales &amp; ID cards
               </p>
             </div>
             <Link
               href={`/org/${org.id}/people`}
-              className="text-xs font-semibold text-indigo-600 hover:underline shrink-0"
+              className="text-xs font-bold text-indigo-600 hover:underline shrink-0"
             >
-              View All
+              See all team
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
@@ -492,22 +503,22 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-bold text-slate-900">
-                Monthly Payroll Snapshot
+                This Month&apos;s Pay Snapshot
               </h3>
               <Link
                 href={`/org/${org.id}/payroll`}
                 className="text-xs font-semibold text-indigo-600 hover:underline"
               >
-                Manage
+                Open Pay &amp; Payslips
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-2.5 mt-3">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="text-[11px] text-slate-500">Gross Payroll</div>
-                <div className="text-sm font-bold text-slate-900 mt-0.5">
+                <div className="text-xs text-slate-500">Full Gross Pay</div>
+                <div className="text-base font-bold text-slate-900 mt-0.5">
                   {formatMoney(
                     data.payrollSnapshot.gross,
                     org.symbol,
@@ -516,10 +527,10 @@ export default function DashboardPage() {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                <div className="text-[11px] text-emerald-700">
-                  Net Disbursement
+                <div className="text-xs text-emerald-700">
+                  Take-Home Pay
                 </div>
-                <div className="text-sm font-bold text-emerald-800 mt-0.5">
+                <div className="text-base font-bold text-emerald-800 mt-0.5">
                   {formatMoney(
                     data.payrollSnapshot.net,
                     org.symbol,
@@ -528,8 +539,8 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
-            <div className="mt-2.5 text-[11px] text-slate-500 flex justify-between px-1">
-              <span>Est. Monthly Tax Withheld</span>
+            <div className="mt-2.5 text-xs text-slate-500 flex justify-between px-1">
+              <span>Est. tax withheld</span>
               <span className="font-semibold text-slate-700">
                 {formatMoney(
                   data.payrollSnapshot.tax,
@@ -540,7 +551,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href={`/org/${org.id}/payroll`}
-              className="mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+              className="mt-3 w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
             >
               <Calculator className="w-3.5 h-3.5" />
               Calculate Monthly Salary

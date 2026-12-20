@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calendar, Download, Upload } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarDays, Clock, Download, Upload } from 'lucide-react';
 import { apiFetch, downloadFile } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
 import { formatHM, getDateKeyInTimezone } from '@/lib/domain/attendance';
@@ -97,6 +98,7 @@ export default function AttendancePage() {
 
   const canUpload = can(membership.role, 'uploadHistory');
   const canResolveMissing = can(membership.role, 'correctAttendance');
+  const canViewDayHistory = can(membership.role, 'viewDayHistory');
 
   async function handleExportCsv() {
     try {
@@ -121,18 +123,32 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900">
-            Monthly Hours &amp; Availability Tracker
-          </h2>
-          <p className="text-xs text-slate-500">
-            Comparing actual worked hours, unavailable/break hours, and shortfall
-            against {org.monthlyTargetHours}h monthly target.
-          </p>
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-2">
+          {canViewDayHistory && (
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <span className="px-3 py-1.5 rounded-lg bg-white text-indigo-700 shadow-xs text-xs font-bold inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" /> Full Month Totals
+              </span>
+              <Link
+                href={`/org/${org.id}/history`}
+                className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              >
+                <CalendarDays className="w-3.5 h-3.5" /> Single Day &amp; Sales
+              </Link>
+            </div>
+          )}
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Full Month Attendance Summary
+            </h2>
+            <p className="text-xs text-slate-500">
+              See days worked, break time, and how everyone is tracking toward {org.monthlyTargetHours} hours.
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl border border-indigo-100">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 px-3 py-2 rounded-xl border border-indigo-100">
             <Calendar className="w-3.5 h-3.5" />
             <input
               type="month"
@@ -146,15 +162,15 @@ export default function AttendancePage() {
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
             >
-              <Upload className="w-3.5 h-3.5" /> Upload history
+              <Upload className="w-3.5 h-3.5" /> Upload old records
             </button>
           )}
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
           >
             <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
@@ -260,24 +276,24 @@ export default function AttendancePage() {
                     />
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
-                    <div className="bg-slate-50 rounded-lg px-2.5 py-1.5">
-                      <span className="text-slate-400 block">Today Worked</span>
-                      <span className="font-bold text-slate-800">
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-xs">
+                    <div className="bg-slate-50 rounded-xl px-3 py-2">
+                      <span className="text-slate-500 block">Worked today</span>
+                      <span className="font-bold text-slate-900">
                         {formatHM(liveTodayWorked)}
                       </span>
                     </div>
-                    <div className="bg-amber-50/70 rounded-lg px-2.5 py-1.5">
+                    <div className="bg-amber-50/70 rounded-xl px-3 py-2">
                       <span className="text-amber-700 block">
-                        Monthly Unavail.
+                        Breaks this month
                       </span>
                       <span className="font-bold text-amber-800">
                         {monthBreakHrs.toFixed(1)}h
                       </span>
                     </div>
-                    <div className="bg-indigo-50/70 rounded-lg px-2.5 py-1.5">
+                    <div className="bg-indigo-50/70 rounded-xl px-3 py-2">
                       <span className="text-indigo-700 block">
-                        Daily Target
+                        Daily goal
                       </span>
                       <span className="font-bold text-indigo-800">
                         {rec.dailyTargetHours}h / day
@@ -290,7 +306,7 @@ export default function AttendancePage() {
                   <div className="mt-3 pt-3 border-t border-rose-100 flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700">
                       <AlertTriangle aria-hidden="true" className="w-3.5 h-3.5" />
-                      Missing Punch-Out on{' '}
+                      Forgot to punch out on{' '}
                       {rec.missingDays.map((m) => m.dateKey).join(', ')}
                     </span>
                     {canResolveMissing && (
@@ -306,9 +322,9 @@ export default function AttendancePage() {
                             inAt: m.inAt,
                           });
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+                        className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
                       >
-                        Resolve Missing Punch-Out
+                        Add leaving time
                       </button>
                     )}
                   </div>

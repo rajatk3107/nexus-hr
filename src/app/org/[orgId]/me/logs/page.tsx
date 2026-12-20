@@ -56,34 +56,34 @@ export default function MeLogsPage() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Days Present</div>
+          <div className="text-xs text-slate-500 font-medium">Days Worked</div>
           <div className="text-2xl font-bold text-slate-900 mt-1">
             {data.monthMetrics.daysPresentMonth}
           </div>
-          <div className="text-[11px] text-slate-400">
-            {data.monthMetrics.daysAbsentMonth} absent/leave
+          <div className="text-xs text-slate-400">
+            {data.monthMetrics.daysAbsentMonth} days off / leave
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Month Worked</div>
+          <div className="text-xs text-slate-500 font-medium">Hours This Month</div>
           <div className="text-2xl font-bold text-indigo-700 mt-1">
             {monthWorkedHrs.toFixed(1)}h
           </div>
-          <div className="text-[11px] text-slate-400">
-            Target {data.employee.monthlyTargetHours}h
+          <div className="text-xs text-slate-400">
+            Goal {data.employee.monthlyTargetHours}h
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Unavailable Hrs</div>
+          <div className="text-xs text-slate-500 font-medium">Break Hours</div>
           <div className="text-2xl font-bold text-amber-600 mt-1">
             {monthBreakHrs.toFixed(1)}h
           </div>
-          <div className="text-[11px] text-slate-400">
-            Breaks &amp; step-outs
+          <div className="text-xs text-slate-400">
+            Lunch &amp; breaks
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Daily Avg</div>
+          <div className="text-xs text-slate-500 font-medium">Average Per Day</div>
           <div className="text-2xl font-bold text-emerald-700 mt-1">
             {(
               monthWorkedHrs /
@@ -91,14 +91,14 @@ export default function MeLogsPage() {
             ).toFixed(1)}
             h
           </div>
-          <div className="text-[11px] text-slate-400">
-            Goal {data.employee.dailyTargetHours}h/day
+          <div className="text-xs text-slate-400">
+            Normal day {data.employee.dailyTargetHours}h
           </div>
         </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
-        <div className="text-xs text-slate-500">Revenue this month</div>
+        <div className="text-xs font-medium text-slate-500">Sales brought in this month</div>
         <div className="text-lg font-bold text-slate-900">
           {formatMoney(data.monthRevenue ?? 0, org.symbol, org.currency)}
         </div>

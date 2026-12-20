@@ -7,6 +7,7 @@ import { formatHM, formatTimeInTimezone } from '@/lib/domain/attendance';
 import { formatMoneyExact } from '@/lib/domain/salary';
 import { RevenueList } from '@/components/revenue/RevenueList';
 import { AddPastPunchForm } from '@/components/history/AddPastPunchForm';
+import { SourceBadge } from '@/components/ui/BadgesAndModal';
 import { DAY_STATUS_LABEL, DAY_STATUS_STYLE } from '@/components/history/day-status';
 import type { EmployeeDay } from '@/lib/services/day-history.service';
 
@@ -114,9 +115,12 @@ export function EmployeeDayView({
             ) : (
               <ul className="space-y-1">
                 {row.sessions.map((s, i) => (
-                  <li key={s.sessionId} className="text-xs p-2 rounded-lg bg-slate-50 text-slate-700">
-                    #{i + 1}: {time(s.inAt)} → {s.outAt ? time(s.outAt) : 'still punched in'}
-                    {s.breakReason ? ` · ${s.breakReason}` : ''}
+                  <li key={s.sessionId} className="text-xs p-2 rounded-lg bg-slate-50 text-slate-700 flex flex-wrap items-center gap-1.5">
+                    <span>
+                      #{i + 1}: {time(s.inAt)} → {s.outAt ? time(s.outAt) : 'still punched in'}
+                      {s.breakReason ? ` · ${s.breakReason}` : ''}
+                    </span>
+                    <SourceBadge source={s.source} operatorName={s.operatorName} />
                   </li>
                 ))}
               </ul>

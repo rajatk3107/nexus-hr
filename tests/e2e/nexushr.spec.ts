@@ -19,7 +19,7 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     page,
   }) => {
     await loginAs(page, 'rohan@apextech.in');
-    await expect(page.getByText('Live Floor & Overview')).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Today's Overview" })).toBeVisible();
     await expect(page.getByText('Aarav Sharma')).toBeVisible();
 
     // Switch organization to Veloce Cloud Inc (USD)
@@ -42,10 +42,10 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     await orgSelect.selectOption(apexValue!);
     await expect(page.getByText('Aarav Sharma')).toBeVisible();
 
-    // Navigate to Salary & Tax (Payroll)
-    await page.getByRole('link', { name: 'Salary & Tax' }).click();
+    // Navigate to Pay & Payslips (Payroll)
+    await page.getByLabel('Sidebar').getByRole('link', { name: /Pay & Payslips/i }).click();
     await expect(
-      page.getByRole('heading', { name: 'Salary Structures & Taxation' })
+      page.getByRole('heading', { name: 'Pay & Payslips' })
     ).toBeVisible();
 
     // Open Salary Builder for Aarav Sharma (first Customize Salary & Tax button)
@@ -102,9 +102,9 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
 
     // Verify NO salary/admin nav links or org switcher exist
     await expect(
-      page.getByRole('link', { name: 'Salary & Tax' })
+      page.getByRole('link', { name: /Pay & Payslips/i })
     ).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Employees' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Team & Docs/i })).toHaveCount(0);
     await expect(page.getByLabel('Organization switcher')).toHaveCount(0);
 
     // Punch Meera Iyer (APX-104) IN
@@ -113,7 +113,7 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     await meeraCard.getByRole('button', { name: /Punch In/i }).click();
 
     await expect(page.getByText('Meera Iyer punched in via Desk')).toBeVisible();
-    await expect(meeraCard.getByText('Working')).toBeVisible();
+    await expect(meeraCard.getByText('At work')).toBeVisible();
     await expect(page.getByText('Recent Desk Activity')).toBeVisible();
     await expect(
       page.locator('text=Meera Iyer').first()
@@ -150,16 +150,16 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     await expect(page.getByText(/via Desk/i)).toBeVisible();
     await page.getByLabel('Close drawer').click();
 
-    // Resolve seeded Missing Punch-Out (Kabir Verma) from Dashboard Alert Banner
-    await expect(page.getByText(/Missing Punch-Out Alert/i)).toBeVisible();
-    await page.getByRole('button', { name: /Resolve Now/i }).click();
+    // Resolve seeded missed clock-out (Kabir Verma) from Dashboard Alert Banner
+    await expect(page.getByText(/forgot to punch out/i)).toBeVisible();
+    await page.getByRole('button', { name: /Add the leaving time/i }).click();
     // A real note is required for the audit trail (no pre-filled text)
     await page.getByLabel('Admin Correction Note *').fill('Confirmed 18:00 finish with Kabir');
     await page.getByRole('button', { name: /Save Correction/i }).click();
-    await expect(page.getByText(/Missing Punch-Out Alert/i)).toHaveCount(0);
+    await expect(page.getByText(/forgot to punch out/i)).toHaveCount(0);
 
     // Export CSV on Attendance page
-    await page.getByRole('link', { name: 'Attendance', exact: true }).click();
+    await page.getByLabel('Sidebar').getByRole('link', { name: /Attendance & Sales/i }).click();
     const csvDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: /Export CSV/i }).click();
     const csvDownload = await csvDownloadPromise;
@@ -171,7 +171,7 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     expect(csvContent.length).toBeGreaterThan(50);
 
     // Download PDF Payslip on Payroll page
-    await page.getByRole('link', { name: 'Salary & Tax' }).click();
+    await page.getByLabel('Sidebar').getByRole('link', { name: /Pay & Payslips/i }).click();
     const pdfDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: /PDF Payslip/i }).first().click();
     const pdfDownload = await pdfDownloadPromise;
@@ -189,7 +189,7 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
 
     // 1. Admin Dashboard on Mobile
     await loginAs(page, 'rohan@apextech.in');
-    await expect(page.getByText('Live Floor & Overview')).toBeVisible();
+    await expect(page.getByRole('heading', { name: "Today's Overview" })).toBeVisible();
     const adminOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= 393
     );
@@ -198,7 +198,7 @@ test.describe('NexusHR Full-Stack E2E Verification', () => {
     // Verify bottom nav & drawer work on mobile
     await expect(page.getByLabel('Mobile navigation')).toBeVisible();
     await page.getByLabel('Open menu').click();
-    await expect(page.getByText('Create New Organization')).toBeVisible();
+    await expect(page.getByText('Add Another Company')).toBeVisible();
     await page.getByLabel('Close navigation').click();
 
     // Sign out via drawer

@@ -83,6 +83,7 @@ export default function MePunchPage() {
   const { showToast } = useToast();
   const qc = useQueryClient();
   const [punchOutOpen, setPunchOutOpen] = useState(false);
+  const [inlineBreakOpen, setInlineBreakOpen] = useState(false);
 
   const queryKey = ['org', org.id, 'me', 'attendance'];
 
@@ -188,6 +189,7 @@ export default function MePunchPage() {
       );
     },
     onSuccess: (_d, reason) => {
+      setInlineBreakOpen(false);
       showToast(`Punched out (${reason})`);
     },
     onSettled: () => {
@@ -255,18 +257,30 @@ export default function MePunchPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 min-w-[180px]">
+          <div className="flex flex-col gap-2 min-w-[230px]">
             {data.live.status === 'working' ? (
-              <button
-                type="button"
-                disabled={
-                  punchInMutation.isPending || punchOutMutation.isPending
-                }
-                onClick={() => setPunchOutOpen(true)}
-                className="w-full py-3 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition"
-              >
-                <LogOut className="w-4 h-4" /> Punch Out
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    punchInMutation.isPending || punchOutMutation.isPending
+                  }
+                  onClick={() => setInlineBreakOpen((o) => !o)}
+                  className="flex-1 min-h-[48px] py-3 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 disabled:opacity-60 text-amber-900 text-sm font-bold flex items-center justify-center gap-2 transition"
+                >
+                  Take a break
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    punchInMutation.isPending || punchOutMutation.isPending
+                  }
+                  onClick={() => punchOutMutation.mutate('End of Shift')}
+                  className="flex-1 min-h-[48px] py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition"
+                >
+                  <LogOut className="w-4 h-4" /> Going home
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -274,19 +288,49 @@ export default function MePunchPage() {
                   punchInMutation.isPending || punchOutMutation.isPending
                 }
                 onClick={() => punchInMutation.mutate()}
-                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition"
+                className="w-full min-h-[52px] py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition"
               >
                 <LogIn className="w-4 h-4" />{' '}
-                {data.live.sessions.length > 0
-                  ? 'Punch Back In'
-                  : 'Punch In Now'}
+                {data.live.status === 'break'
+                  ? 'Back to Work'
+                  : data.live.sessions.length > 0
+                  ? 'Clock Back In'
+                  : 'Start Work · Clock In'}
               </button>
             )}
-            <span className="text-[11px] text-center text-slate-400">
-              Supports multiple punch-ins per day
+            <span className="text-xs text-center text-slate-400">
+              You can clock back in anytime today
             </span>
           </div>
         </div>
+
+        {data.live.status === 'working' && inlineBreakOpen && (
+          <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-amber-950">What kind of break?</span>
+              <button
+                type="button"
+                onClick={() => setInlineBreakOpen(false)}
+                className="font-semibold text-slate-600 hover:underline"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(['Lunch Break', 'Quick Break', 'Stepping Out'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  disabled={punchOutMutation.isPending}
+                  onClick={() => punchOutMutation.mutate(r)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-amber-400 text-xs font-bold text-slate-800 transition"
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Progress Bar */}
         <div>

@@ -46,6 +46,8 @@ export interface DayHistoryRow {
     inAt: string;
     outAt: string | null;
     breakReason: string | null;
+    source?: string;
+    operatorName?: string | null;
   }>;
 }
 
@@ -115,6 +117,8 @@ function buildDayRow(
       inAt: new Date(s.inAt).toISOString(),
       outAt: s.outAt ? new Date(s.outAt).toISOString() : null,
       breakReason: s.breakReason ?? null,
+      source: s.source ?? 'SELF',
+      operatorName: s.operatorName ?? null,
     })),
   };
 }

@@ -179,64 +179,134 @@ export default function PayrollPage() {
 
   return (
     <div className="space-y-4">
-      {/* Calculation Period & Overtime Switcher */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <Calculator className="w-4 h-4" />
+      {/* Guided 3-Step Salary & Overtime Calculator */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Step 1 */}
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-indigo-700">
+              Step 1 · Which Month?
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Salary Calculator &amp; Prorated Estimate
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                (Total Salary ÷ (Daily Hours × Working Days)) × Regular Hours +
-                Overtime
-              </p>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(lastMonth)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                  selectedMonth === lastMonth
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Last Month ({lastMonth})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(currentMonth)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                  selectedMonth === currentMonth
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                This Month ({currentMonth})
+              </button>
+              <div className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-xl">
+                <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedMonth(e.target.value);
+                  }}
+                  aria-label="Select payroll month"
+                  className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={() => setSelectedMonth(lastMonth)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                selectedMonth === lastMonth
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              Last Month ({lastMonth})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedMonth(currentMonth)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                selectedMonth === currentMonth
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              This Month ({currentMonth})
-            </button>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1.5 rounded-xl">
-              <Calendar className="w-3.5 h-3.5 text-slate-500" />
-              <input
-                type="month"
-                value={selectedMonth}
-                onChange={(e) => {
-                  if (e.target.value) setSelectedMonth(e.target.value);
-                }}
-                aria-label="Select payroll month"
-                className="bg-transparent rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-xs font-semibold"
-              />
+          {/* Step 2 */}
+          <div className="space-y-2 text-xs">
+            <div className="text-xs font-bold text-indigo-700">
+              Step 2 · Pay for Extra Hours?
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeOvertime}
+                  onChange={(e) => setIncludeOvertime(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Include Overtime Hours in Salary</span>
+              </label>
+
+              {includeOvertime ? (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-slate-500">Rate:</span>
+                  <select
+                    value={customMode ? "custom" : String(overtimeMultiplier)}
+                    onChange={(e) => {
+                      if (e.target.value === "custom") {
+                        setCustomMode(true);
+                      } else {
+                        setCustomMode(false);
+                        setOvertimeMultiplier(Number(e.target.value) || 1);
+                      }
+                    }}
+                    aria-label="Overtime rate multiplier"
+                    className="min-h-[36px] px-2.5 py-1.5 border border-slate-200 rounded-xl bg-slate-50 font-semibold text-slate-800"
+                  >
+                    <option value="1">1x (Same as normal rate)</option>
+                    <option value="1.25">1.25x Normal Rate</option>
+                    <option value="1.5">1.5x Normal Rate</option>
+                    <option value="2">2x (Double normal rate)</option>
+                    <option value="custom">Custom Multiple</option>
+                  </select>
+                  {customMode && (
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0.5}
+                        max={10}
+                        value={overtimeMultiplier}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setOvertimeMultiplier(
+                            Number.isFinite(v) && v >= 0.5 ? v : 1,
+                          );
+                        }}
+                        aria-label="Custom overtime multiplier"
+                        className="w-20 px-2 py-1.5 border border-slate-200 rounded-xl bg-slate-50 text-right font-semibold"
+                      />
+                      <span className="text-slate-500 font-semibold">×</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <span className="text-xs text-slate-400">
+                  Overtime hours are shown without extra pay
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Step 3 */}
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-indigo-700">
+                Step 3 · Calculate &amp; Send
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                Prorated by worked days &amp; hours
+              </div>
             </div>
             <button
               type="button"
               disabled={isFetching}
               onClick={handleCalculateSalary}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-60"
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shrink-0 disabled:opacity-60"
             >
               <Calculator className="w-3.5 h-3.5" />
               {isFetching ? 'Calculating…' : 'Calculate Salary'}
@@ -244,100 +314,38 @@ export default function PayrollPage() {
           </div>
         </div>
 
-        {/* Overtime Rate Configuration */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3 flex-wrap">
-            <label className="inline-flex items-center gap-2 font-semibold text-slate-800 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeOvertime}
-                onChange={(e) => setIncludeOvertime(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-              />
-              <span>Include Overtime Hours in Salary</span>
-            </label>
-
-            {includeOvertime ? (
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-slate-500">Overtime Rate:</span>
-                <select
-                  value={customMode ? "custom" : String(overtimeMultiplier)}
-                  onChange={(e) => {
-                    if (e.target.value === "custom") {
-                      setCustomMode(true);
-                    } else {
-                      setCustomMode(false);
-                      setOvertimeMultiplier(Number(e.target.value) || 1);
-                    }
-                  }}
-                  aria-label="Overtime rate multiplier"
-                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-800"
-                >
-                  <option value="1">1x (Same as normal rate)</option>
-                  <option value="1.25">1.25x Normal Rate</option>
-                  <option value="1.5">1.5x Normal Rate</option>
-                  <option value="2">2x (Double normal rate)</option>
-                  <option value="custom">Custom Multiple</option>
-                </select>
-                {customMode && (
-                  <div className="inline-flex items-center gap-1">
-                    <input
-                      type="number"
-                      step="0.1"
-                      min={0.5}
-                      max={10}
-                      value={overtimeMultiplier}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        setOvertimeMultiplier(
-                          Number.isFinite(v) && v >= 0.5 ? v : 1,
-                        );
-                      }}
-                      aria-label="Custom overtime multiplier"
-                      className="w-20 px-2 py-1.5 border border-slate-200 rounded-lg bg-slate-50 text-right font-semibold"
-                    />
-                    <span className="text-slate-500 font-semibold">×</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <span className="text-[11px] text-slate-400">
-                Overtime hours are tracked &amp; displayed without extra pay
-              </span>
-            )}
-          </div>
-
-          {isSuperAdmin && policyChanged && (
+        {isSuperAdmin && policyChanged && (
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
             <button
               type="button"
               disabled={savingPolicy}
               onClick={handleSaveOvertimePolicy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold shrink-0 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold shrink-0 disabled:opacity-60"
             >
               <Save className="w-3.5 h-3.5" />
-              {savingPolicy ? "Saving…" : "Save as Org Default"}
+              {savingPolicy ? "Saving…" : "Save overtime rule as company default"}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Base Monthly Gross</div>
+          <div className="text-xs text-slate-500 font-medium">Full Monthly Pay (Before Tax)</div>
           <div className="text-xl font-bold text-slate-900 mt-1">
             {formatMoney(sums.gross, org.symbol, org.currency)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            {data.employees.length} employees
+          <div className="text-xs text-slate-400 mt-0.5">
+            {data.employees.length} team members
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="text-xs text-slate-500">Base Net Take-Home</div>
+          <div className="text-xs text-slate-500 font-medium">Full Monthly Take-Home</div>
           <div className="text-xl font-bold text-slate-900 mt-1">
             {formatMoney(sums.net, org.symbol, org.currency)}
           </div>
-          <div className="text-[11px] text-rose-600 mt-0.5">
+          <div className="text-xs text-rose-600 mt-0.5">
             -{formatMoney(sums.ded, org.symbol, org.currency)} ded/tax
           </div>
         </div>
