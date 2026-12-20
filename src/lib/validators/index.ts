@@ -26,6 +26,7 @@ export {
   deskPunchInSchema,
   deskPunchOutSchema,
   correctionSchema,
+  addPastPunchSchema,
   breakReasonEnum,
 } from './attendance';
 export type {
@@ -33,6 +34,7 @@ export type {
   DeskPunchInInput,
   DeskPunchOutInput,
   CorrectionInput,
+  AddPastPunchInput,
 } from './attendance';
 
 export {

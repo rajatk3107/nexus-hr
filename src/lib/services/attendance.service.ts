@@ -2,13 +2,17 @@ import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { HttpError } from '@/lib/api-response';
 import {
+  addDaysToDateKey,
   calculateTotalUnavailableSec,
   calculateTotalWorkedSec,
+  formatTimeInTimezone,
   getDateKeyInTimezone,
   hasOpenSession,
   recomputeDayTotals,
+  zonedDateTimeToUtc,
   type SessionData,
 } from '@/lib/domain/attendance';
+import { isValidDateKey } from '@/lib/validators/revenue';
 import {
   AttendanceCorrectionLog,
   AttendanceDay,
@@ -385,6 +389,139 @@ export async function correctAttendanceDay(params: {
     previousBreakReason,
     newBreakReason: breakReason,
     note: correctionNote.trim(),
+  });
+
+  return day;
+}
+
+/**
+ * Add one whole punch (in and out, wall-clock times in the org timezone) to a
+ * past day, e.g. from a paper register. Today is excluded: it has the live
+ * punch buttons. The new session may not overlap another one on that day.
+ */
+export async function addPastSession(params: {
+  org: IOrganization;
+  employeeId: mongoose.Types.ObjectId;
+  dateKey: string;
+  inTime: string;
+  outTime: string;
+  endsNextDay: boolean;
+  breakReason: Exclude<BreakReason, null>;
+  note: string;
+  adminUserId: string;
+  now?: Date;
+}) {
+  const { org, employeeId, dateKey, inTime, outTime, endsNextDay, breakReason, adminUserId } =
+    params;
+  const now = params.now ?? new Date();
+  const note = params.note.trim();
+  const todayKey = getDateKeyInTimezone(org.timezone, now);
+
+  if (!isValidDateKey(dateKey)) {
+    throw new HttpError(400, 'date must be in YYYY-MM-DD format', 'INVALID_DATE');
+  }
+  if (dateKey >= todayKey) {
+    throw new HttpError(
+      400,
+      'Punches can only be added to a past day. Use Punch in / Punch out for today.',
+      'PAST_DATE_ONLY'
+    );
+  }
+
+  const inAt = zonedDateTimeToUtc(dateKey, inTime, org.timezone);
+  const outAt = zonedDateTimeToUtc(
+    endsNextDay ? addDaysToDateKey(dateKey, 1) : dateKey,
+    outTime,
+    org.timezone
+  );
+  const badTime = (message: string) => new HttpError(400, message, 'INVALID_PUNCH_TIME');
+  if (outAt.getTime() <= inAt.getTime()) {
+    throw badTime('Punch-out must be after punch-in. For a night shift, tick "Ends next day".');
+  }
+  if (outAt.getTime() > now.getTime()) {
+    throw badTime('Punch-out time cannot be in the future');
+  }
+  if (outAt.getTime() - inAt.getTime() > MAX_SESSION_MS) {
+    throw badTime('A single punch cannot be longer than 24 hours');
+  }
+
+  let day = await AttendanceDay.findOne({ orgId: org._id, employeeId, dateKey });
+  if (!day) {
+    day = new AttendanceDay({
+      orgId: org._id,
+      employeeId,
+      dateKey,
+      sessions: [],
+      dayStatus: 'ABSENT',
+      totalWorkedSec: 0,
+      totalUnavailableSec: 0,
+      missingPunchFlag: false,
+    });
+  }
+
+  if (day.sessions.some((s) => s.outAt === null)) {
+    throw new HttpError(
+      409,
+      'This day has a punch with no punch-out. Fix that punch-out first.',
+      'OPEN_SESSION'
+    );
+  }
+  const clash = day.sessions.find(
+    (s) =>
+      inAt.getTime() < new Date(s.outAt!).getTime() &&
+      outAt.getTime() > new Date(s.inAt).getTime()
+  );
+  if (clash) {
+    const t = (d: Date) => formatTimeInTimezone(d, org.timezone);
+    throw new HttpError(
+      400,
+      `This overlaps the punch ${t(new Date(clash.inAt))} → ${t(new Date(clash.outAt!))}`,
+      'PUNCH_OVERLAP'
+    );
+  }
+
+  const sessionId = uuidv4();
+  day.sessions.push({
+    sessionId,
+    inAt,
+    outAt,
+    workedSec: 0,
+    breakReason,
+    breakDurationSec: 0,
+    recordedByUserId: new mongoose.Types.ObjectId(adminUserId),
+    source: 'ADMIN_CORRECTION',
+  });
+  day.sessions.sort((a, b) => new Date(a.inAt).getTime() - new Date(b.inAt).getTime());
+
+  const sessionData = toSessionData(day.sessions);
+  const totals = recomputeDayTotals(sessionData);
+  day.sessions.forEach((s, idx) => {
+    s.workedSec = sessionData[idx].workedSec;
+    s.breakDurationSec = sessionData[idx].breakDurationSec;
+  });
+  day.totalWorkedSec = totals.totalWorkedSec;
+  day.totalUnavailableSec = totals.totalUnavailableSec;
+  // A past day with every punch closed is over.
+  day.dayStatus = 'CLOCKED_OUT';
+  day.missingPunchFlag = false;
+  day.correctionNote = note;
+
+  await saveDay(day);
+
+  await AttendanceCorrectionLog.create({
+    orgId: day.orgId,
+    dayId: day._id,
+    employeeId: day.employeeId,
+    dateKey,
+    sessionId,
+    action: 'ADD_SESSION',
+    adminUserId: new mongoose.Types.ObjectId(adminUserId),
+    previousOutAt: null,
+    newInAt: inAt,
+    newOutAt: outAt,
+    previousBreakReason: null,
+    newBreakReason: breakReason,
+    note,
   });
 
   return day;

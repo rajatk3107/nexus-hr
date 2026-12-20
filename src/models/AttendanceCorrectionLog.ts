@@ -13,6 +13,10 @@ export interface IAttendanceCorrectionLog extends Document {
   employeeId: mongoose.Types.ObjectId;
   dateKey: string;
   sessionId: string;
+  /** SET_OUT: an existing session's punch-out was set. ADD_SESSION: a whole punch was added. */
+  action: 'SET_OUT' | 'ADD_SESSION';
+  /** Only for ADD_SESSION. */
+  newInAt?: Date;
   adminUserId: mongoose.Types.ObjectId;
   previousOutAt: Date | null;
   newOutAt: Date;
@@ -29,6 +33,8 @@ const AttendanceCorrectionLogSchema = new Schema<IAttendanceCorrectionLog>(
     employeeId: { type: Schema.Types.ObjectId, ref: 'EmployeeProfile', required: true },
     dateKey: { type: String, required: true },
     sessionId: { type: String, required: true },
+    action: { type: String, enum: ['SET_OUT', 'ADD_SESSION'], default: 'SET_OUT' },
+    newInAt: { type: Date },
     adminUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     previousOutAt: { type: Date, default: null },
     newOutAt: { type: Date, required: true },

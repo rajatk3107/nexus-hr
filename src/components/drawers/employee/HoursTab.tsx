@@ -38,6 +38,11 @@ export function HoursTab({
         todayKey={getDateKeyInTimezone(org.timezone)}
         symbol={org.symbol}
         currency={org.currency}
+        addPunchEndpoint={
+          canCorrectAttendance
+            ? `/api/orgs/${org.id}/employees/${data.employee.id}/day/punches`
+            : undefined
+        }
       />
 
       <div>

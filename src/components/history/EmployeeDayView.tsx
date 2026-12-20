@@ -6,13 +6,15 @@ import { apiFetch } from '@/lib/api-client';
 import { formatHM, formatTimeInTimezone } from '@/lib/domain/attendance';
 import { formatMoneyExact } from '@/lib/domain/salary';
 import { RevenueList } from '@/components/revenue/RevenueList';
+import { AddPastPunchForm } from '@/components/history/AddPastPunchForm';
 import { DAY_STATUS_LABEL, DAY_STATUS_STYLE } from '@/components/history/day-status';
 import type { EmployeeDay } from '@/lib/services/day-history.service';
 
 /**
  * One person's day: pick a date, see status, punches, hours and revenue.
- * Read-only. `endpoint` is either the admin route for an employee or the
- * signed-in person's own `/me/day` route.
+ * `endpoint` is either the admin route for an employee or the signed-in
+ * person's own `/me/day` route. With `addPunchEndpoint`, past days also get
+ * an "Add punch" form for entering missed punches.
  */
 export function EmployeeDayView({
   orgId,
@@ -22,6 +24,7 @@ export function EmployeeDayView({
   todayKey,
   symbol,
   currency,
+  addPunchEndpoint,
 }: {
   orgId: string;
   /** Distinguishes cache entries: an employee id, or 'me'. */
@@ -31,14 +34,19 @@ export function EmployeeDayView({
   todayKey: string;
   symbol: string;
   currency: string;
+  /** Set only for roles that may fix attendance. */
+  addPunchEndpoint?: string;
 }) {
   const [date, setDate] = useState(todayKey);
+  const [adding, setAdding] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['org', orgId, 'employee-day', subjectKey, date],
     queryFn: () => apiFetch<EmployeeDay>(`${endpoint}?date=${date}`),
   });
   const time = (iso: string) => formatTimeInTimezone(iso, timezone);
   const row = data?.row;
+  const hasOpenPunch = Boolean(row?.sessions.some((s) => !s.outAt));
+  const canAdd = Boolean(addPunchEndpoint) && date < todayKey;
 
   return (
     <div className="space-y-3">
@@ -48,7 +56,11 @@ export function EmployeeDayView({
           type="date"
           value={date}
           max={todayKey}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
+          onChange={(e) => {
+            if (!e.target.value) return;
+            setDate(e.target.value);
+            setAdding(false);
+          }}
           className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         />
       </label>
@@ -81,8 +93,19 @@ export function EmployeeDayView({
           </div>
 
           <div>
-            <div className="text-xs font-semibold text-slate-600 mb-1.5">
-              Punches ({row.punchCount})
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="text-xs font-semibold text-slate-600">
+                Punches ({row.punchCount})
+              </div>
+              {canAdd && !adding && !hasOpenPunch && (
+                <button
+                  type="button"
+                  onClick={() => setAdding(true)}
+                  className="px-2 py-1 rounded-lg text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  + Add punch
+                </button>
+              )}
             </div>
             {row.sessions.length === 0 ? (
               <div className="text-xs text-slate-400 p-3 rounded-xl bg-slate-50 text-center">
@@ -97,6 +120,23 @@ export function EmployeeDayView({
                   </li>
                 ))}
               </ul>
+            )}
+            {canAdd && hasOpenPunch && (
+              <div className="mt-1.5 text-[11px] text-rose-600">
+                Fix the missing punch-out for this day before adding more punches.
+              </div>
+            )}
+            {canAdd && adding && addPunchEndpoint && (
+              <div className="mt-2">
+                <AddPastPunchForm
+                  key={date}
+                  orgId={orgId}
+                  endpoint={addPunchEndpoint}
+                  dateKey={date}
+                  timezone={timezone}
+                  onDone={() => setAdding(false)}
+                />
+              </div>
             )}
           </div>
 
